@@ -223,7 +223,10 @@ import io.github.adenkushnir.datebook.trains.wantsTrain
 import io.github.adenkushnir.datebook.data.noteTitle
 import io.github.adenkushnir.datebook.notes.NotesActions
 import io.github.adenkushnir.datebook.notes.NotesScreen
-import io.github.adenkushnir.datebook.lists.LIST_PACKAGES
+import io.github.adenkushnir.datebook.lists.LIST_TODO
+import io.github.adenkushnir.datebook.data.newTodo
+import io.github.adenkushnir.datebook.data.setTodoDone
+import io.github.adenkushnir.datebook.data.todosToShow
 import io.github.adenkushnir.datebook.lists.ListsActions
 import io.github.adenkushnir.datebook.lists.ListsContent
 import io.github.adenkushnir.datebook.lists.ListsScreen
@@ -366,6 +369,8 @@ class MainActivity : ComponentActivity() {
         val bills by billsFlow.collectAsState(initial = emptyList())
         val loosePlans by looseFlow.collectAsState(initial = emptyList())
         val assignmentsFlow = remember { graph.dao.watchOpenFollowUps(KIND_ASSIGNMENT) }
+        val todosFlow = remember { graph.dao.watchTodos() }
+        val allTodos by todosFlow.collectAsState(initial = emptyList())
         val packagesFlow = remember { graph.dao.watchPackages() }
         val tripPlansFlow = remember { graph.dao.watchTripPlans() }
         val assignments by assignmentsFlow.collectAsState(initial = emptyList())
@@ -373,7 +378,7 @@ class MainActivity : ComponentActivity() {
         val tripPlans by tripPlansFlow.collectAsState(initial = emptyList())
         val packageStore = remember { PackageStore(applicationContext) }
         var received by remember { mutableStateOf(packageStore.received()) }
-        var listShown by rememberSaveable { mutableStateOf(LIST_PACKAGES) }
+        var listShown by rememberSaveable { mutableStateOf(LIST_TODO) }
         var chatId by rememberSaveable { mutableLongStateOf(0L) }  // Deliberate's open chat (0 for a new one)
         var deliberateView by rememberSaveable { mutableStateOf(VIEW_CHAT) }
         val openTab: (String) -> Unit = { route ->
@@ -569,7 +574,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val today = LocalDate.now()
                 val content = ListsContent(packages.filter { it.id !in received }, assignments,
-                    tripsOf(tripPlans, today), bills, today)
+                    tripsOf(tripPlans, today), bills, today, todosToShow(allTodos, today))
                 val listActions = ListsActions(
                     onTrack = { url -> openLink(url) },
                     onGotIt = { id -> packageStore.markReceived(id); received = packageStore.received() },
@@ -583,6 +588,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onItemLink = { id, link ->
                         scope.launch { graph.dao.followUp(id)?.let { graph.dao.updateFollowUp(it.copy(link = link)) } }
+                    },
+                    onTodo = { id, done -> scope.launch { setTodoDone(graph.dao, id, done) } },
+                    onAddTodo = { words, day ->
+                        scope.launch {
+                            graph.dao.saveFollowUp(newTodo(words, day, System.currentTimeMillis(),
+                                ZoneId.systemDefault()))
+                            bookNextFollowUp(applicationContext)
+                        }
                     },
                 )
                 Tabbed(ROUTE_LISTS, openTab) {

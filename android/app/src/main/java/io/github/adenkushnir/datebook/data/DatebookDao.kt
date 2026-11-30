@@ -122,6 +122,14 @@ interface DatebookDao {
     @Query("SELECT * FROM followups WHERE kind = :kind AND status = 'open' ORDER BY date, time, createdAt")
     fun watchOpenFollowUps(kind: String): Flow<List<FollowUp>>
 
+    // Watch the to-dos that aren't dropped (open and done ones), for the Lists tab
+    @Query("SELECT * FROM followups WHERE kind = 'todo' AND status != 'dropped' ORDER BY createdAt")
+    fun watchTodos(): Flow<List<FollowUp>>
+
+    // Return the to-dos that aren't dropped, for Nestor
+    @Query("SELECT * FROM followups WHERE kind = 'todo' AND status != 'dropped' ORDER BY createdAt")
+    suspend fun todos(): List<FollowUp>
+
     // Return the open follow-ups whose next nudge or reminder is due
     @Query("SELECT * FROM followups WHERE status = 'open' AND nextNudge > 0 AND nextNudge <= :now")
     suspend fun followUpsDue(now: Long): List<FollowUp>

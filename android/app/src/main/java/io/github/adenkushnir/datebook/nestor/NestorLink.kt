@@ -21,6 +21,9 @@ import io.github.adenkushnir.datebook.data.FollowUp
 import io.github.adenkushnir.datebook.data.KIND_ASSIGNMENT
 import io.github.adenkushnir.datebook.data.KIND_DUE
 import io.github.adenkushnir.datebook.data.KIND_REMINDER
+import io.github.adenkushnir.datebook.data.newTodo
+import io.github.adenkushnir.datebook.data.setTodoDone
+import io.github.adenkushnir.datebook.data.todosToShow
 import io.github.adenkushnir.datebook.data.Suggestion
 import io.github.adenkushnir.datebook.data.finishFollowUp
 import io.github.adenkushnir.datebook.data.nextRepeat
@@ -367,6 +370,7 @@ object NestorLink {
                 LocalDate.now(zone)),
             notes = dao.allOpenFollowUps().filter { it.kind == "note" },
             reminders = dao.openFollowUps(KIND_REMINDER),
+            todos = todosToShow(dao.todos(), LocalDate.now(zone)),
             trip = trip,
             fencing = if (fencing.isOn()) fencingTiles(fencing.tournaments(), now, zone) else emptyList(),
             events = events.map { event ->
@@ -399,7 +403,7 @@ object NestorLink {
             for (action in actions) {
                 scope.launch {
                     runCatching {
-                        perform(context, action.path("action").asText(""), action.path("item").asLong(0),
+                        perform(context, action.path("action").asText(""), action.path("item").asText(""),
                             action.path("text").asText(""))
                     }.onFailure { Log.w(TAG, "nestor: action failed: ${it.message}") }
                 }
@@ -524,30 +528,78 @@ private suspend fun addJourney(context: Context, text: String) {
     DeliberateRunner(context).apply(listOf(change))
 }
 
-// Carry out one action from Nestor: add (show the Add to calendar? prompt again), ignore, done (a bill, assignment or
-// reminder), new_plan (read like something typed, with prompts for its plans) or add_journey (John's journey, which you
-// said to make a plan: saved straight to your calendar with its travel mode)
-suspend fun perform(context: Context, action: String, item: Long, text: String) {
+// Carry out one action from Nestor: add (show the Add to calendar? prompt again), ignore, done or undone (cross a bill,
+// assignment, package, reminder or to-do off, or bring it back; item is "bills:12", or a plain id from an older
+// Nestor), todo (add a to-do from {"title", "day"}), new_plan (read like something typed, with prompts for its
+// plans) or add_journey (John's journey, which you said to make a plan: saved straight to your calendar with its
+// travel mode)
+suspend fun perform(context: Context, action: String, itemText: String, text: String) {
     val graph = AppGraph.get(context)
+    val item = itemText.substringAfter(":").toLongOrNull() ?: 0L
+    val kind = if (":" in itemText) itemText.substringBefore(":") else ""
 
     // Each action has its own way
     when (action) {
         "add" -> graph.dao.suggestion(item)?.takeIf { it.status == Suggestion.STATUS_WAITING }
             ?.let { graph.notifier.show(it, it.message.ifBlank { it.title }) }
         "ignore" -> ignoreSuggestion(context, item)
-        "done" -> markDone(context, item)
+        "done" -> markDone(context, kind, item, true)
+        "undone" -> markDone(context, kind, item, false)
+        "todo" -> addTodo(context, text)
         "new_plan" -> if (text.isNotBlank()) graph.pipeline.typed(text, announce = true)
         "add_journey" -> addJourney(context, text)
         else -> Log.w(TAG, "nestor: unknown action $action")
     }
 }
 
-// Mark a follow-up done from Nestor: a bill or assignment as paid or handed in (a repeating bill comes back), a
-// one-off reminder as done, and a repeating reminder moved on to its next time
-private suspend fun markDone(context: Context, id: Long) {
+// Add a to-do from Nestor ({"title", "day"}), nudged on its day when it has one
+private suspend fun addTodo(context: Context, text: String) {
+    val fields = runCatching { MAPPER.readTree(text) }.getOrNull() ?: return
+    val title = fields.path("title").asText("")
+
+    // Only a to-do with words
+    if (title.isBlank()) {
+        return
+    }
+    AppGraph.get(context).dao.saveFollowUp(newTodo(title, fields.path("day").asText(""), System.currentTimeMillis(),
+        ZoneId.systemDefault()))
+    bookNextFollowUp(context)
+    updateWidgets(context)
+}
+
+// Cross a thing off from Nestor (done) or bring it back: a package as received, a to-do struck through for the day,
+// a bill or assignment as paid or handed in (a repeating bill comes back), a one-off reminder as done, and a repeating
+// reminder moved on to its next time; bringing back reopens it
+private suspend fun markDone(context: Context, kind: String, id: Long, done: Boolean) {
     val dao = AppGraph.get(context).dao
+
+    // Packages and to-dos have their own way; the rest are follow-ups
+    if (kind == "packages") {
+        // Received, or back on the list
+        if (done) {
+            PackageStore(context).markReceived(id)
+        } else {
+            PackageStore(context).unmarkReceived(id)
+        }
+        return
+    } else if (kind == "todos") {
+        setTodoDone(dao, id, done)
+        updateWidgets(context)
+        return
+    }
     val item = dao.followUp(id) ?: return
     val zone = ZoneId.systemDefault()
+
+    // Bringing back reopens it
+    if (!done) {
+        // Only one that was done
+        if (item.status == FollowUp.DONE) {
+            dao.updateFollowUp(item.copy(status = FollowUp.OPEN))
+        }
+        bookNextFollowUp(context)
+        updateWidgets(context)
+        return
+    }
 
     // Repeating reminders move on; everything else is done
     if (item.kind == KIND_REMINDER && item.repeat.isNotBlank()) {

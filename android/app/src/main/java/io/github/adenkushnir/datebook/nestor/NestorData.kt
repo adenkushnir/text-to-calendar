@@ -6,6 +6,7 @@ package io.github.adenkushnir.datebook.nestor
 import io.github.adenkushnir.datebook.calendar.CalendarEvent
 import io.github.adenkushnir.datebook.capture.WATCHABLE_APPS
 import io.github.adenkushnir.datebook.data.FollowUp
+import io.github.adenkushnir.datebook.data.doneClock
 import io.github.adenkushnir.datebook.data.Suggestion
 import io.github.adenkushnir.datebook.extras.bringOf
 import io.github.adenkushnir.datebook.fencing.FencingTile
@@ -52,6 +53,7 @@ data class SnapshotParts(
     val trips: List<Trip> = emptyList(),
     val notes: List<FollowUp> = emptyList(),
     val reminders: List<FollowUp> = emptyList(),
+    val todos: List<FollowUp> = emptyList(),
     val trip: Map<String, String>? = null,
     val events: List<SnapshotEvent> = emptyList(),
     val fencing: List<FencingTile> = emptyList(),
@@ -208,6 +210,8 @@ fun snapshotOf(parts: SnapshotParts, zone: ZoneId): Map<String, Any> {
         "notes" to parts.notes.map { mapOf("id" to it.id, "text" to it.body.ifBlank { it.title }) },
         "reminders" to parts.reminders.filter { it.nextNudge > 0 }
             .map { mapOf("id" to it.id, "text" to it.title, "at" to localMinutes(it.nextNudge, zone)) },
+        "todos" to parts.todos.map { mapOf("id" to it.id, "title" to it.title, "day" to it.date,
+            "crossed" to doneClock(it)) },
         "events" to parts.events.map { eventJson(it, zone) },
         "fencing" to parts.fencing.filter { !it.finished }.map { fencingJson(it, zone) },
     )

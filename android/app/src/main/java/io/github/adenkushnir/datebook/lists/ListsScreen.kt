@@ -1,4 +1,5 @@
-// The Lists tab: a segmented glass bar switching between Packages (with Track, Order and Got it), Due soon
+// The Lists tab: a segmented glass bar switching between To do (tick boxes, crossed-off ones struck through for the
+// day, and Add a to-do with an optional day), Packages (with Track, Order and Got it), Due soon
 // (assignments due in the next 5 days, with Done), Trips (bookings grouped by destination, each with its Booking link)
 // and Bills (with Pay and Paid); a link button reads "+ Link" until there's a link, and press-and-hold changes it
 package io.github.adenkushnir.datebook.lists
@@ -43,7 +44,11 @@ import io.github.adenkushnir.datebook.SectionLabel
 import io.github.adenkushnir.datebook.TopBar
 import io.github.adenkushnir.datebook.data.FollowUp
 import io.github.adenkushnir.datebook.data.Suggestion
+import io.github.adenkushnir.datebook.data.doneClock
 import io.github.adenkushnir.datebook.data.followUpDay
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextDecoration
 import io.github.adenkushnir.datebook.followups.assignmentDue
 import io.github.adenkushnir.datebook.tracking.trackLinkFor
 import io.github.adenkushnir.datebook.ui.DatebookIcons
@@ -53,12 +58,14 @@ import io.github.adenkushnir.datebook.ui.Segment
 import io.github.adenkushnir.datebook.ui.SegmentedBar
 import io.github.adenkushnir.datebook.whenAndWhere
 import java.time.LocalDate
+const val LIST_TODO = "todo"
 const val LIST_PACKAGES = "packages"
 const val LIST_DUE = "due"
 const val LIST_TRIPS = "trips"
 const val LIST_BILLS = "bills"
 const val DUE_DAYS = 5L  // Due soon shows the next 5 days
 private val LIST_SEGMENTS = listOf(
+    Segment(LIST_TODO, DatebookIcons.Check, "To do"),
     Segment(LIST_PACKAGES, DatebookIcons.Box, "Packages"),
     Segment(LIST_DUE, DatebookIcons.Book, "Due soon"),
     Segment(LIST_TRIPS, DatebookIcons.Plane, "Trips"),
@@ -72,6 +79,7 @@ class ListsContent(
     val trips: List<Trip>,
     val bills: List<FollowUp>,
     val today: LocalDate,
+    val todos: List<FollowUp> = emptyList(),
 )
 
 // What the Lists tab's buttons do: open a tracking page or any link, mark a package received, hand in an assignment,
@@ -84,6 +92,8 @@ class ListsActions(
     val onOpenPlan: (Long) -> Unit = {},
     val onPlanLink: (Long, String) -> Unit = { _, _ -> },
     val onItemLink: (Long, String) -> Unit = { _, _ -> },
+    val onTodo: (Long, Boolean) -> Unit = { _, _ -> },
+    val onAddTodo: (String, String) -> Unit = { _, _ -> },
 )
 
 // What's being given a link: its name, the link it has now, and where to save it
@@ -108,6 +118,7 @@ fun ListsScreen(selected: String, onSelect: (String) -> Unit, content: ListsCont
                 LIST_DUE -> DueSoon(dueWithin(content.assignments, content.today), content.today, actions)
                 LIST_TRIPS -> Trips(content.trips, actions, edit)
                 LIST_BILLS -> Bills(content.bills, content.today, actions, edit)
+                LIST_TODO -> Todos(content.todos, actions)
                 else -> Packages(content.packages, actions, edit)
             }
         }
@@ -116,6 +127,60 @@ fun ListsScreen(selected: String, onSelect: (String) -> Unit, content: ListsCont
     // Change or remove a link in a dialog
     editing?.let { target ->
         LinkEditor(target, onDismiss = { editing = null })
+    }
+}
+
+// The to-do list: a tick box per to-do (its day under it), crossed-off ones struck through and faded for the rest of
+// the day, then a field to add one with an optional day (Today, Tomorrow, or none)
+@Composable
+private fun Todos(todos: List<FollowUp>, actions: ListsActions) {
+    var words by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf("") }
+    val today = LocalDate.now()
+    DatebookCard {
+        SectionLabel("To do")
+
+        // Say so when there's nothing to do
+        if (todos.isEmpty()) {
+            Muted("Nothing to do. Add one below, or ask John.")
+        }
+
+        // One row per to-do
+        for (todo in todos) {
+            val done = todo.status == FollowUp.DONE
+            Row(Modifier.fillMaxWidth().clickable { actions.onTodo(todo.id, !done) }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = done, onCheckedChange = { actions.onTodo(todo.id, it) })
+                Column(Modifier.weight(1f).alpha(if (done) 0.45f else 1f)) {
+                    Text(todo.title, textDecoration = if (done) TextDecoration.LineThrough else null)
+
+                    // Its day, or when it was done
+                    if (done || todo.date.isNotBlank()) {
+                        Muted(if (done) "Done ${doneClock(todo)}" else followUpDay(todo))
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        GlassField(words, { words = it }, Modifier.fillMaxWidth(), label = { Text("Add a to-do") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The day choices: none, today or tomorrow
+            for ((label, value) in listOf("No day" to "", "Today" to today.toString(),
+                "Tomorrow" to today.plusDays(1).toString())) {
+                val picked = day == value
+                GlassButton(onClick = { day = value }, small = true) {
+                    Text(label, fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+            Text("", Modifier.weight(1f))
+            GelButton(onClick = {
+                actions.onAddTodo(words, day)
+                words = ""
+                day = ""
+            }, enabled = words.isNotBlank(), small = true) {
+                Text("Add")
+            }
+        }
     }
 }
 
