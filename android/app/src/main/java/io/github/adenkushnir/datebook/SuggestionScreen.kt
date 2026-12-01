@@ -89,6 +89,7 @@ fun SuggestionScreen(
     onOpenCalendar: (() -> Unit)? = null,
     updateRows: List<UpdateRow> = emptyList(),
     onOpenEvent: (() -> Unit)? = null,
+    onShowOnWall: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {  // see-through, so the scene behind shows
         TopBar(if (suggestion?.status == Suggestion.STATUS_CALENDAR) "Event" else "Suggestion", onBack = onBack)
@@ -191,10 +192,22 @@ fun SuggestionScreen(
                 }
             }
 
-            // Calendar events open in your calendar app to change them
-            if (onOpenCalendar != null) {
-                GlassButton(onClick = onOpenCalendar) {
-                    Text("Open in calendar")
+            // Calendar events open in your calendar app to change them; any plan can go up on the wall at home
+            if (onOpenCalendar != null || onShowOnWall != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Each button the plan has
+                    if (onOpenCalendar != null) {
+                        GlassButton(onClick = onOpenCalendar) {
+                            Text("Open in calendar")
+                        }
+                    }
+
+                    // Show on wall, for plans with a time
+                    if (onShowOnWall != null) {
+                        GlassButton(onClick = onShowOnWall) {
+                            Text("Show on wall")
+                        }
+                    }
                 }
             }
 

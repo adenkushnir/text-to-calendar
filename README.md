@@ -51,7 +51,9 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
 **Your day**
 - **Home:** the Today card with the weather, today's events, reminders, bills and assignments, the next one lit and
   finished ones dimmed; plans waiting for you; the next few days; and a live NJ Transit board for your trip.
-- **Lists:** packages on the way, assignments due in the next 5 days, trips, and bills. Bills, packages and trip
+- **Lists:** a to-do list (tick boxes, with an optional day that brings a quiet nudge that morning; crossed-off
+  ones stay struck through for the day), packages on the way, assignments due in the next 5 days, trips, and bills.
+  Bills, packages and trip
   bookings keep a link (Pay, Order, Booking), picked from the email or text or pasted in.
 - **Notes:** notes and reminders. A reminder is a notification at a time, typed in Datebook or sent in a text
   ("remind me to call the dentist tomorrow at 9").
@@ -77,6 +79,10 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
   search, as tiles at the bottom of Home with Watch and Results, and a quiet notification when a stream goes live.
 
 ## Nestor at home
+
+With Nestor paired, John can cross things off your lists and add to-dos by voice; it shows on the wall at once and
+Datebook catches up when you're home. **Show on wall** on a plan's card puts its card (a countdown with when, where
+and its flight's status) on the wall at home, when your phone is on the home Wi-Fi.
 
 [Nestor](https://github.com/adenkushnir/nestor) is a home speaker and wall screen app. On the home Wi-Fi, Datebook
 finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:

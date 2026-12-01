@@ -495,6 +495,15 @@ object NestorLink {
         restart(context)
     }
 
+    // Show a plan's card on the wall at home (Show on wall on its card); null when it went up, else why it didn't
+    // (Nestor has to be found on this Wi-Fi, and paired)
+    suspend fun showOnWall(context: Context, title: String, start: String, place: String): String? {
+        val address = state.value.address ?: return "Nestor isn't found on this Wi-Fi"
+        val token = NestorSettings(context).token() ?: return "Pair Datebook with Nestor first (Settings → Nestor)"
+        val body = MAPPER.writeValueAsString(mapOf("title" to title, "start" to start, "place" to place))
+        return if (call(address, "POST", "/wall/plan-card", token, body) != null) null else "Nestor didn't answer"
+    }
+
     // Pass a Datebook alert to Nestor to speak, when Nestor is found, paired and on (nothing is queued away from home)
     fun alert(context: Context, channel: String, id: Int, text: String) {
         val address = state.value.address ?: return

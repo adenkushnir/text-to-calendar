@@ -1007,6 +1007,9 @@ class MainActivity : ComponentActivity() {
             onIgnore = onIgnore,
             updateRows = updateRows,
             onOpenEvent = plan?.takeIf { isChange(it) }?.let { shown -> { openCalendarEvent(shown) } },
+            onShowOnWall = plan?.takeIf { !isChange(it) && it.start.isNotBlank() }?.let { shown ->
+                { showPlanOnWall(shown) }
+            },
             onOpenMaps = { place -> openMaps(place, travelMode ?: graph.travelSettings.mode()) },
             onTrack = { url -> openLink(url) },
             flightStatus = plan?.let { flightStatusFor(graph, it) },
@@ -1302,6 +1305,14 @@ class MainActivity : ComponentActivity() {
             graph.trainStore.setChoice(key, number)
         }
         lifecycleScope.launch(Dispatchers.IO) { planLeaveBy(applicationContext) }
+    }
+
+    // Put a plan's card up on the wall at home (Show on wall), then say whether it went up
+    private fun showPlanOnWall(plan: Suggestion) {
+        lifecycleScope.launch {
+            val problem = NestorLink.showOnWall(applicationContext, plan.title, plan.start, plan.location)
+            Toast.makeText(this@MainActivity, problem ?: "On the wall at home", Toast.LENGTH_SHORT).show()
+        }
     }
 
     // Open Uber (the app, or its website) with the place as the drop-off; nothing is booked until you confirm there
