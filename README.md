@@ -3,9 +3,9 @@
 An Android app that turns plans in your texts and emails into calendar events, and keeps your day in one place.
 
 When a text says "dinner fri 7pm at Luigi's", Datebook asks Claude to read it and shows an **Add to calendar?**
-notification. Tapping **Add** opens your calendar app's new-event screen already filled in: title, time, full
-address, and notes saying who it came from. Datebook never writes to your calendar itself; nothing is saved until you
-tap **Save** there.
+notification. Tapping **Add** saves it straight to your calendar (your Google account's main calendar, or the one
+picked in Settings → Calendars) with its title, time, full address and notes saying who it came from, then opens it
+in your calendar app. Nothing is saved until you tap Add, and Datebook never deletes anything.
 
 Datebook started as a Python script running in Termux (see [Legacy](#legacy-the-termux-script-v020) at the end).
 It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.1.1.
@@ -24,19 +24,40 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
 - **Offline backup:** without internet, an on-phone guess waits on Home and Claude checks it once you're back online.
 
 **Knowing your calendar**
-- Warns about clashes, skips plans already on your calendar, and turns "moved to 8" or "cancelled" into a
-  **Move Dinner to 8 PM?** prompt that opens the event.
-- **Leave-by alerts** with travel time (drive, transit, walk or bike) and **Open in Maps**.
-- **Flights** filled in from live flight data, with delay and gate alerts. **NJ Transit** trains toward a plan, with
-  your train on the leave-by alert. **Track** links for UPS, FedEx, USPS, Amazon and DHL packages.
+- Warns about clashes, skips plans already on your calendar, and turns a text about one into an update: "moved to
+  8" or "bring $20" becomes **Update Dinner with Sam?** (Fri 7:00 PM → 8:00 PM · add Bring: $20) and "cancelled"
+  becomes **Remove Dinner?**. Update or Remove changes the event itself (from the notification or its card), with
+  **Undo** for an hour; things to bring join the event's Bring line and codes get a Code line. Updates that only add
+  notes come quietly.
+- **Leave-by alerts** with travel time (drive, transit, walk, bike, campus bus or Uber) and **Open in Maps**. Each
+  plan can have its own travel mode and **Be there early** minutes (on its card, or by telling Deliberate).
+- **Flights** filled in from live flight data, with delay and gate alerts, and a leave-by alert for the airport: be
+  there 60 minutes early (2 hours abroad) unless you say otherwise. One plan per flight, however many emails mention it.
+- **NJ Transit** trains toward a plan: by transit, the leave-by comes from your train (its time, less the walk or
+  drive to the station). If your train is cancelled or too late, Datebook picks another and updates the alert, or
+  says no train makes it and gives the drive. **Track** links for UPS, FedEx, USPS, Amazon and DHL packages.
+- **Rutgers campus buses** (Rutgers' own TripShot timetable and live times, fetched weekly, no account): by transit,
+  a walk in your trip becomes a campus bus when the bus lets you leave at least 3 minutes later or get there 3 minutes
+  sooner, with stops up to a 15-minute walk away; it works with NJ Transit too. The **Bus** travel choice (or "I'm
+  taking the bus" in Deliberate) always takes one. The bus step shows its route in Rutgers' colour and "Scheduled",
+  or its live time ("Live · 2 min late") in the 2 hours before; tap it for the other buses.
+- **Uber:** the **Uber** travel choice (or "I'm taking an Uber, remind me to order it 10 minutes before" in
+  Deliberate) times the ride as a drive plus 5 minutes for the car to reach you, and the leave-by alert becomes
+  **Order your Uber**, with an **Open Uber** button, 10 minutes before it should leave (or as many as you said).
+  Nothing is booked for you.
 - Bills and assignments become reminders, not events. Loose plans ("we should get lunch next week") get a nudge to
   pin them down.
 
 **Your day**
 - **Home:** the Today card with the weather, today's events, reminders, bills and assignments, the next one lit and
   finished ones dimmed; plans waiting for you; the next few days; and a live NJ Transit board for your trip.
-- **Lists:** packages on the way, assignments due in the next 5 days, trips, and bills. Bills, packages and trip
+- **Lists:** a to-do list (tick boxes, with an optional day that brings a quiet nudge that morning; crossed-off
+  ones stay struck through for the day), packages on the way, assignments due in the next 5 days, trips, and bills.
+  Bills, packages and trip
   bookings keep a link (Pay, Order, Booking), picked from the email or text or pasted in.
+  Trips also take every plan whose way there Deliberate planned (a travel mode, a train or a flight), named after
+  its town, with a chip saying how and when to leave ("NJ Transit train · leave 8:41 AM", "Uber · order at 3:20 PM")
+  and "Made in Deliberate"; tell Deliberate "that's not a trip" to take one out. The wall's Trips list shows them too.
 - **Notes:** notes and reminders. A reminder is a notification at a time, typed in Datebook or sent in a text
   ("remind me to call the dentist tomorrow at 9").
 - **Widgets:** Next trains (the train that just left and the next 3; tapping a train opens the NJ Transit app) and
@@ -51,6 +72,10 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
   get to"). It looks things up, asks follow-up questions with choices, and shows a preview before it changes
   anything; every change can be undone. Its rules cover travel times, arriving early, what to bring, reminders before
   events, plans to ignore and habits Claude should assume. It can also search the web for anything else.
+  Give it a flight number ("my flight tomorrow is B6 1234, I'm taking the train, 30 minutes early") and it looks the
+  flight up live (asking which leg when the number flies more than one) and shows a flight card to confirm; "I'm
+  driving" or "be there early" works for any one plan. It can change events already on your calendar (title, day
+  and time, place, notes), updating the one you mean instead of adding a second; every change can be undone.
 - **Canvas** (Settings → School): your Canvas Calendar Feed link brings assignments, quizzes and exams into Due soon,
   with a notification when one moves or is removed, and offers class events like plans from texts.
 - **Fencing** (Settings → Fencing, off to start): men's foil tournaments to follow and watch, found by Claude's web
@@ -58,13 +83,18 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
 
 ## Nestor at home
 
+With Nestor paired, John can cross things off your lists and add to-dos by voice; it shows on the wall at once and
+Datebook catches up when you're home. **Show on wall** on a plan's card puts its card (a countdown with when, where
+and its flight's status) on the wall at home, when your phone is on the home Wi-Fi.
+
 [Nestor](https://github.com/adenkushnir/nestor) is a home speaker and wall screen app. On the home Wi-Fi, Datebook
 finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:
 
 - **Pairing:** on the computer running Nestor, run `python -m nestor --pair`, then type the 6-digit code in Settings →
   Nestor. Android 17 also asks to let Datebook find devices on your Wi-Fi.
 - **What Nestor gets:** a snapshot of your waiting plans, lists, notes, reminders, train trip and the next 14 days of
-  your calendar (with the train picked for each leave-by), and this week's men's foil when fencing is on, sent again
+  your calendar (with the train picked for each leave-by and each flight's live status), and this week's men's foil
+  when fencing is on, sent again
   whenever something changes. Nestor uses it for its wall screen and its voice assistant, so it needs no Google login
   of its own.
 - **What Nestor says:** leave-by alerts, travel changes, reminders and follow-ups, and the evening heads-ups. The
@@ -120,9 +150,10 @@ accounts added as testers, and signing in lapses about once a week (Datebook rem
 ## Privacy
 
 - Messages without a date or time never leave the phone, with one exception: a one-to-one message that sounds like a
-  change ("sorry, have to cancel") is sent too when you have plans in the next 2 weeks, along with those plans' titles
-  and times, so Datebook can offer to move or cancel one. A message is sent to Claude on its own: never other
-  messages from the chat, and for group chats only the group's name, not the sender's.
+  change ("sorry, have to cancel") or adds something to bring or a code ("bring $20") is sent too when you have plans
+  in the next 2 weeks, along with those plans' titles and times, so Datebook can offer to update or remove one. A
+  message is sent to Claude on its own: never other messages from the chat, and for group chats only the
+  group's name, not the sender's.
 - Datebook keeps what it suggested and what you did with it for 1 year, with the message each plan came from (so
   Deliberate can quote it); turn that off or delete the texts in Settings → Privacy. What Deliberate looks up for a
   question goes to Claude with it.
@@ -130,6 +161,7 @@ accounts added as testers, and signing in lapses about once a week (Datebook rem
   foil go to Nestor on your home Wi-Fi only, never over the internet.
 - Other services only get what they need: place names (Google Maps), flight numbers and dates (AeroDataBox), station
   codes (NJ Transit), and your rough location for the weather ([Open-Meteo](https://open-meteo.com), no account).
+- Rutgers bus timetables and live times are only downloaded (from TripShot); nothing about you is sent.
 
 ## Known limits
 

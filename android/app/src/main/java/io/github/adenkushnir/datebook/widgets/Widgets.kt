@@ -265,9 +265,11 @@ class ListsWidget : GlanceAppWidget() {
 // The widget's rows from the packages on the way, open bills and open assignments
 private suspend fun loadLists(context: Context): List<GlanceRow> {
     val dao = AppGraph.get(context).dao
-    val received = PackageStore(context).received()
+    val store = PackageStore(context)
+    val received = store.received()
     val packages = dao.watchPackages().first().filter { it.id !in received }
-    return glanceRows(packages, dao.openFollowUps(KIND_DUE), dao.openFollowUps(KIND_ASSIGNMENT), LocalDate.now())
+    return glanceRows(packages, dao.openFollowUps(KIND_DUE), dao.openFollowUps(KIND_ASSIGNMENT), LocalDate.now(),
+        store.noDay())
 }
 
 // The Lists widget's face: a title, then one row per list with its icon, two lines and a chip, spread down the widget

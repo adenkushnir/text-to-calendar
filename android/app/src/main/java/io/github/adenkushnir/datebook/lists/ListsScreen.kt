@@ -1,4 +1,5 @@
-// The Lists tab: a segmented glass bar switching between Packages (with Track, Order and Got it), Due soon
+// The Lists tab: a segmented glass bar switching between To do (tick boxes, crossed-off ones struck through for the
+// day, and Add a to-do with an optional day), Packages (with Track, Order and Got it), Due soon
 // (assignments due in the next 5 days, with Done), Trips (bookings grouped by destination, each with its Booking link)
 // and Bills (with Pay and Paid); a link button reads "+ Link" until there's a link, and press-and-hold changes it
 package io.github.adenkushnir.datebook.lists
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import io.github.adenkushnir.datebook.ui.GlassField
 import io.github.adenkushnir.datebook.ui.LocalGlass
 import io.github.adenkushnir.datebook.ui.PlainButton
+import io.github.adenkushnir.datebook.ui.theme.AeroBlue
 import io.github.adenkushnir.datebook.ui.theme.AeroBlueLight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,8 +45,13 @@ import io.github.adenkushnir.datebook.SectionLabel
 import io.github.adenkushnir.datebook.TopBar
 import io.github.adenkushnir.datebook.data.FollowUp
 import io.github.adenkushnir.datebook.data.Suggestion
+import io.github.adenkushnir.datebook.data.doneClock
 import io.github.adenkushnir.datebook.data.followUpDay
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextDecoration
 import io.github.adenkushnir.datebook.followups.assignmentDue
+import io.github.adenkushnir.datebook.pipeline.DELIBERATE_APP
 import io.github.adenkushnir.datebook.tracking.trackLinkFor
 import io.github.adenkushnir.datebook.ui.DatebookIcons
 import io.github.adenkushnir.datebook.ui.GelButton
@@ -53,12 +60,14 @@ import io.github.adenkushnir.datebook.ui.Segment
 import io.github.adenkushnir.datebook.ui.SegmentedBar
 import io.github.adenkushnir.datebook.whenAndWhere
 import java.time.LocalDate
+const val LIST_TODO = "todo"
 const val LIST_PACKAGES = "packages"
 const val LIST_DUE = "due"
 const val LIST_TRIPS = "trips"
 const val LIST_BILLS = "bills"
 const val DUE_DAYS = 5L  // Due soon shows the next 5 days
 private val LIST_SEGMENTS = listOf(
+    Segment(LIST_TODO, DatebookIcons.Check, "To do"),
     Segment(LIST_PACKAGES, DatebookIcons.Box, "Packages"),
     Segment(LIST_DUE, DatebookIcons.Book, "Due soon"),
     Segment(LIST_TRIPS, DatebookIcons.Plane, "Trips"),
@@ -72,6 +81,9 @@ class ListsContent(
     val trips: List<Trip>,
     val bills: List<FollowUp>,
     val today: LocalDate,
+    val todos: List<FollowUp> = emptyList(),
+    val travel: Map<Long, String> = emptyMap(),  // each trip plan's travel chip, by plan id
+    val noDay: Set<Long> = emptySet(),  // packages that only said they shipped
 )
 
 // What the Lists tab's buttons do: open a tracking page or any link, mark a package received, hand in an assignment,
@@ -84,6 +96,8 @@ class ListsActions(
     val onOpenPlan: (Long) -> Unit = {},
     val onPlanLink: (Long, String) -> Unit = { _, _ -> },
     val onItemLink: (Long, String) -> Unit = { _, _ -> },
+    val onTodo: (Long, Boolean) -> Unit = { _, _ -> },
+    val onAddTodo: (String, String) -> Unit = { _, _ -> },
 )
 
 // What's being given a link: its name, the link it has now, and where to save it
@@ -106,9 +120,10 @@ fun ListsScreen(selected: String, onSelect: (String) -> Unit, content: ListsCont
             // Show the chosen list
             when (selected) {
                 LIST_DUE -> DueSoon(dueWithin(content.assignments, content.today), content.today, actions)
-                LIST_TRIPS -> Trips(content.trips, actions, edit)
+                LIST_TRIPS -> Trips(content.trips, content.travel, actions, edit)
                 LIST_BILLS -> Bills(content.bills, content.today, actions, edit)
-                else -> Packages(content.packages, actions, edit)
+                LIST_TODO -> Todos(content.todos, actions)
+                else -> Packages(content.packages, content.noDay, actions, edit)
             }
         }
     }
@@ -116,6 +131,60 @@ fun ListsScreen(selected: String, onSelect: (String) -> Unit, content: ListsCont
     // Change or remove a link in a dialog
     editing?.let { target ->
         LinkEditor(target, onDismiss = { editing = null })
+    }
+}
+
+// The to-do list: a tick box per to-do (its day under it), crossed-off ones struck through and faded for the rest of
+// the day, then a field to add one with an optional day (Today, Tomorrow, or none)
+@Composable
+private fun Todos(todos: List<FollowUp>, actions: ListsActions) {
+    var words by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf("") }
+    val today = LocalDate.now()
+    DatebookCard {
+        SectionLabel("To do")
+
+        // Say so when there's nothing to do
+        if (todos.isEmpty()) {
+            Muted("Nothing to do. Add one below, or ask John.")
+        }
+
+        // One row per to-do
+        for (todo in todos) {
+            val done = todo.status == FollowUp.DONE
+            Row(Modifier.fillMaxWidth().clickable { actions.onTodo(todo.id, !done) }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = done, onCheckedChange = { actions.onTodo(todo.id, it) })
+                Column(Modifier.weight(1f).alpha(if (done) 0.45f else 1f)) {
+                    Text(todo.title, textDecoration = if (done) TextDecoration.LineThrough else null)
+
+                    // Its day, or when it was done
+                    if (done || todo.date.isNotBlank()) {
+                        Muted(if (done) "Done ${doneClock(todo)}" else followUpDay(todo))
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        GlassField(words, { words = it }, Modifier.fillMaxWidth(), label = { Text("Add a to-do") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The day choices: none, today or tomorrow
+            for ((label, value) in listOf("No day" to "", "Today" to today.toString(),
+                "Tomorrow" to today.plusDays(1).toString())) {
+                val picked = day == value
+                GlassButton(onClick = { day = value }, small = true) {
+                    Text(label, fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+            Text("", Modifier.weight(1f))
+            GelButton(onClick = {
+                actions.onAddTodo(words, day)
+                words = ""
+                day = ""
+            }, enabled = words.isNotBlank(), small = true) {
+                Text("Add")
+            }
+        }
     }
 }
 
@@ -148,6 +217,15 @@ private fun LinkChip(label: String, link: String, onOpen: (String) -> Unit, onEd
             .border(1.dp, Color.White.copy(alpha = 0.3f), shape)
             .combinedClickable(onClick = { if (link.isBlank()) onEdit() else onOpen(link) }, onLongClick = onEdit)
             .padding(horizontal = 12.dp, vertical = 7.dp))
+}
+
+// A trip plan's way there, like "NJ Transit train · leave 8:41 AM", in a small blue outlined pill
+@Composable
+private fun TravelChip(text: String) {
+    val shape = RoundedCornerShape(12.dp)
+    Text(text, color = AeroBlueLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 3.dp).clip(shape).background(AeroBlue.copy(alpha = 0.15f))
+            .border(1.dp, AeroBlueLight.copy(alpha = 0.6f), shape).padding(horizontal = 10.dp, vertical = 3.dp))
 }
 
 // The dialog to add, change or remove a link
@@ -190,7 +268,7 @@ private fun LinkEditor(target: LinkTarget, onDismiss: () -> Unit) {
 
 // Packages on their way: what it is, when it arrives, Track (when there's a tracking link), Order and Got it
 @Composable
-private fun Packages(packages: List<Suggestion>, actions: ListsActions,
+private fun Packages(packages: List<Suggestion>, noDay: Set<Long>, actions: ListsActions,
     edit: (String, String, (String) -> Unit) -> Unit) {
     DatebookCard {
         // Say so when nothing is on its way
@@ -207,7 +285,7 @@ private fun Packages(packages: List<Suggestion>, actions: ListsActions,
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(item.title, fontWeight = FontWeight.SemiBold)
-                    Muted(arrivalText(item))
+                    Muted(arrivalText(item, item.id !in noDay))
                 }
                 val link = trackLinkFor("", item.packageCarrier, item.trackingNumber)
 
@@ -256,13 +334,16 @@ private fun DueSoon(assignments: List<FollowUp>, today: LocalDate, actions: List
     }
 }
 
-// Trips coming up: the place and dates, then each booking (tap to open its card) with its Booking link
+// Trips coming up: the place and dates, then each plan (tap to open its card) with how you get there, and a Booking
+// link for bookings; plans made in Deliberate say so
 @Composable
-private fun Trips(trips: List<Trip>, actions: ListsActions, edit: (String, String, (String) -> Unit) -> Unit) {
+private fun Trips(trips: List<Trip>, travel: Map<Long, String>, actions: ListsActions,
+    edit: (String, String, (String) -> Unit) -> Unit) {
     // Say so when no trip is coming up
     if (trips.isEmpty()) {
         DatebookCard {
-            Muted("No trips coming up. Flight, hotel, rental car and train bookings are grouped here by place.")
+            Muted("No trips coming up. Flight, hotel, rental car and train bookings, and plans whose travel " +
+                "Deliberate planned, are grouped here by place.")
         }
     }
 
@@ -280,14 +361,30 @@ private fun Trips(trips: List<Trip>, actions: ListsActions, edit: (String, Strin
                     Column(Modifier.weight(1f).clickable { actions.onOpenPlan(plan.id) }) {
                         Text(plan.title, fontWeight = FontWeight.SemiBold)
                         Muted(whenAndWhere(plan))
+                        val way = travel[plan.id]
+
+                        // How you get there, when it's planned
+                        if (way != null) {
+                            TravelChip(way)
+                        }
 
                         // The booking's code, when it has one
                         if (plan.confirmation.isNotBlank()) {
                             Muted("Confirmation ${plan.confirmation}")
                         }
+
+                        // Say where it came from when Deliberate made it
+                        if (plan.app == DELIBERATE_APP) {
+                            Text("Made in Deliberate", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp)
+                        }
                     }
-                    LinkChip("Booking", plan.link, actions.onTrack) {
-                        edit(plan.title, plan.link) { actions.onPlanLink(plan.id, it) }
+
+                    // Bookings get a Booking link; Deliberate's plans only once one is added
+                    if (plan.app != DELIBERATE_APP || plan.link.isNotBlank()) {
+                        LinkChip("Booking", plan.link, actions.onTrack) {
+                            edit(plan.title, plan.link) { actions.onPlanLink(plan.id, it) }
+                        }
                     }
                 }
             }

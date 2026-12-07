@@ -32,6 +32,7 @@ import io.github.adenkushnir.datebook.data.KIND_ASSIGNMENT
 import io.github.adenkushnir.datebook.data.KIND_DUE
 import io.github.adenkushnir.datebook.data.KIND_LOOSE
 import io.github.adenkushnir.datebook.data.KIND_REMINDER
+import io.github.adenkushnir.datebook.data.KIND_TODO
 import io.github.adenkushnir.datebook.widgets.updateWidgets
 import io.github.adenkushnir.datebook.data.nextRepeat
 import io.github.adenkushnir.datebook.data.repeatLabel
@@ -335,6 +336,23 @@ private fun showReminder(context: Context, reminder: FollowUp) {
     postNotification(context, id, notification)
 }
 
+// A to-do's quiet nudge on its day: "To do today" with what it is, and Done
+private fun showTodoNudge(context: Context, todo: FollowUp) {
+    val id = FOLLOW_UP_IDS + todo.id.toInt()
+    val notification = NotificationCompat.Builder(context, FOLLOW_UPS_CHANNEL)
+        .setSmallIcon(R.drawable.ic_stat_datebook)
+        .setColor(ContextCompat.getColor(context, R.color.brand_aqua))
+        .setContentTitle("To do today")
+        .setContentText(todo.title)
+        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        .setSilent(true)
+        .setContentIntent(openDatebook(context, id))
+        .setAutoCancel(true)
+        .addAction(0, "Done", followUpAction(context, ACTION_DISMISS, todo.id, 0))
+        .build()
+    postNotification(context, id, notification)
+}
+
 // The Friday week ahead: a quiet notification with Claude's paragraph about next week; tapping it opens the Week
 // ahead screen
 private fun showWeekAhead(context: Context, title: String, brief: String) {
@@ -383,7 +401,7 @@ suspend fun runFollowUps(context: Context, nowMillis: Long, force: Boolean = fal
     }
     makeChannels(context)
     val all = dao.openFollowUps(KIND_LOOSE) + dao.openFollowUps(KIND_DUE) + dao.openFollowUps(KIND_ASSIGNMENT) +
-        dao.openFollowUps(KIND_REMINDER)
+        dao.openFollowUps(KIND_REMINDER) + dao.openFollowUps(KIND_TODO)
     val due = if (weekOnly) emptyList() else if (force) all else dao.followUpsDue(nowMillis)
 
     // Nudge or remind each follow-up that's due, then book its next one
@@ -391,11 +409,12 @@ suspend fun runFollowUps(context: Context, nowMillis: Long, force: Boolean = fal
         // Loose plans get a nudge, bills and assignments a reminder
         when (followUp.kind) {
             KIND_REMINDER -> showReminder(context, followUp)
+            KIND_TODO -> showTodoNudge(context, followUp)
             KIND_LOOSE -> showLooseNudge(context, followUp)
             KIND_ASSIGNMENT -> showAssignmentReminder(context, followUp, today)
             else -> showBillReminder(context, followUp, today)
         }
-        val next = nextAfterReminder(followUp, nowMillis, zone)
+        val next = if (followUp.kind == KIND_TODO) 0L else nextAfterReminder(followUp, nowMillis, zone)  // once
         val finished = followUp.kind == KIND_REMINDER && next == 0L  // a one-off reminder is done once it goes off
         val keep = minOf(followUp.nextNudge, nowMillis)  // a done one-off keeps when it went off, for Today
         dao.updateFollowUp(followUp.copy(nudges = followUp.nudges + 1, nextNudge = if (finished) keep else next,

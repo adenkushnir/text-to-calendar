@@ -1,8 +1,20 @@
 // Answers Claude's look-ups in Deliberate with short plain lines: calendar events (with what the rules change), plans
-// and their messages, lists, settings and rules, and the weather and trains
+// and their messages, lists, settings and rules, the weather and trains, and live flights
 package io.github.adenkushnir.datebook.deliberate
 import android.content.Context
 import io.github.adenkushnir.datebook.AppGraph
+import io.github.adenkushnir.datebook.flights.boardingMinutes
+import io.github.adenkushnir.datebook.flights.flightEarlyMinutes
+import io.github.adenkushnir.datebook.flights.isInternational
+import io.github.adenkushnir.datebook.flights.FlightInfo
+import io.github.adenkushnir.datebook.journeys.Journey
+import io.github.adenkushnir.datebook.journeys.planJourney
+import io.github.adenkushnir.datebook.flights.lookupFlights
+import io.github.adenkushnir.datebook.flights.statusLine
+import io.github.adenkushnir.datebook.leaveby.LeaveByStore
+import io.github.adenkushnir.datebook.leaveby.eventKey
+import io.github.adenkushnir.datebook.pipeline.eventTimes
+import io.github.adenkushnir.datebook.pipeline.zoneOf
 import io.github.adenkushnir.datebook.calendar.CalendarEvent
 import io.github.adenkushnir.datebook.calendar.calendarEvents
 import io.github.adenkushnir.datebook.data.FollowUp
@@ -58,8 +70,82 @@ class DeliberateReader(private val context: Context) {
             TOOL_SETTINGS -> settings()
             TOOL_EXTRAS -> extras()
             TOOL_TOURNAMENTS -> tournaments()
+            TOOL_FIND_FLIGHT -> findFlight(input["flight"]?.toString().orEmpty(), input["date"]?.toString().orEmpty())
             else -> "Unknown tool $tool."
         }
+    }
+
+    // A live flight, a line per leg it flies that day: number, status, both airports and countries, times in the
+    // departure airport's zone, terminal and gate, and how early Datebook aims to get you there; or why it wasn't
+    // found. A single leg is remembered, so a plan made from it needs no second look-up
+    private fun findFlight(flight: String, date: String): String {
+        val number = flight.uppercase().replace(" ", "")
+        val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return "date must be YYYY-MM-DD."
+
+        // Without a flight data key nothing can be looked up
+        if (graph.flightsKeyStore.load().isNullOrBlank()) {
+            return "Not found: there's no flight data key (Settings → Flights & trains), so ask the user for the " +
+                "time and airport."
+        }
+        val legs = lookupFlights(graph.flightsKeyStore.load(), number, day.toString())
+
+        // Say so when it isn't found
+        if (legs.isEmpty()) {
+            return "Not found: no live data for $number on $day (a wrong number, too far ahead, or not running that " +
+                "day). Ask the user for the departure time and airport."
+        }
+
+        // One leg is remembered; several are listed for the user to pick from
+        if (legs.size == 1) {
+            graph.flightStore.save(day.toString(), legs.single())
+            return legLine(legs.single())
+        }
+        return "$number flies ${legs.size} legs on $day. Unless the user said where they're going, ask which " +
+            "(ask_choice), then give its arrival code as new_plan's to:\n" +
+            legs.mapIndexed { index, leg -> "Leg ${index + 1}: ${legLine(leg)}" }.joinToString("\n")
+    }
+
+    // One leg of a flight in a line
+    private fun legLine(info: FlightInfo): String {
+        val at = zoneOf(info.fromZone) ?: zone
+        val departs = (info.departBest ?: info.departScheduled)?.atZone(at)?.format(DAY_TIME) ?: "time unknown"
+        val lands = (info.arriveBest ?: info.arriveScheduled)?.atZone(at)?.format(CLOCK) ?: "unknown"
+        val abroad = if (isInternational(info)) "international" else "domestic"
+        return "${info.number} · ${statusLine(info)} · from ${info.fromName} (${info.fromCode}, " +
+            "${info.fromCountry}) " +
+            "to ${info.toCity} (${info.toCode}, ${info.toCountry}) · departs $departs (${at.id}) · lands $lands · " +
+            "$abroad: boarding about ${boardingMinutes(info)} min before departure, and Datebook aims to get the user " +
+            "there ${flightEarlyMinutes(info)} min before boarding unless they say (early counts from boarding)"
+    }
+
+    // Plan a journey for find_journey: the journey (null when there's no route), what it's for, and a short version
+    // for Claude
+    fun journey(input: Map<String, Any?>): Triple<Journey?, String, String> {
+        val place = input["to"]?.toString().orEmpty().trim()
+        val mode = input["mode"]?.toString().orEmpty().ifBlank { "TRANSIT" }
+        val only = input["only"]?.toString().orEmpty().takeIf { it == "TRAIN" || it == "BUS" }
+        val at = { name: String -> runCatching { java.time.LocalDateTime.parse(input[name]?.toString().orEmpty()) }
+            .getOrNull()?.atZone(zone)?.toInstant()?.toEpochMilli() }
+        val title = input["title"]?.toString().orEmpty().ifBlank { place.substringBefore(",") }
+        val journey = planJourney(context, graph.mapsKeyStore.load(), graph.travelSettings.home(), place,
+            place.substringBefore(","), mode, at("leave_at"), at("arrive_by"), listOfNotNull(only))
+
+        // No route (no Maps key, no internet, or nowhere Google knows)
+        if (journey == null) {
+            return Triple(null, title, "No journey found to $place (no route, no internet, or no Google Maps key).")
+        }
+        val clock = { millis: Long -> Instant.ofEpochMilli(millis).atZone(zone).format(CLOCK) }
+        val steps = journey.steps.joinToString("; ") { "${clock(it.starts)} ${it.title} (${it.under})" }
+        return Triple(journey, title, "Shown to the user as a card. ${journey.minutes} min: $steps")
+    }
+
+    // A plan's or event's own travel settings in words, like "this plan: TRANSIT, 30 min early" ("" when none)
+    private fun ownTravel(title: String, begin: Long): String {
+        val store = LeaveByStore(context)
+        val key = eventKey(title, begin)
+        val parts = listOfNotNull(store.mode(key), store.early(key)?.let { "$it min early" },
+            graph.trainStore.origin(key)?.let { "leaves from station $it" })
+        return if (parts.isEmpty()) "" else "this plan: ${parts.joinToString(", ")}"
     }
 
     // An event's time in words: "Tue Nov 17, 2026, 6:00 PM–8:00 PM", or the day for all-day events
@@ -100,7 +186,8 @@ class DeliberateReader(private val context: Context) {
             if (ruled.isNotEmpty()) {
                 parts.add("rules: " + ruled.joinToString("; ") { ruleText(it) })
             }
-            parts.joinToString(" · ")
+            parts.add(ownTravel(event.title, event.begin))
+            parts.filter { it.isNotBlank() }.joinToString(" · ")
         }
 
         // Say so when nothing matched
@@ -128,6 +215,16 @@ class DeliberateReader(private val context: Context) {
             parts.add("package ${plan.packageCarrier} ${plan.trackingNumber}")
         }
 
+        if (plan.flight.isNotBlank()) {
+            parts.add("flight ${plan.flight}")
+        }
+
+        // Say which trip it's in, on the Lists tab's Trips
+        if (plan.trip.isNotBlank()) {
+            parts.add("in Trips: ${plan.trip}")
+        }
+        parts.add(ownTravel(plan.title, eventTimes(plan.toEvent()).first))
+
         if (plan.link.isNotBlank()) {
             parts.add("link ${plan.link}")
         }
@@ -135,7 +232,7 @@ class DeliberateReader(private val context: Context) {
         if (plan.message.isNotBlank()) {
             parts.add("message: “${plan.message.replace("\n", " ").take(MAX_MESSAGE)}”")
         }
-        return parts.joinToString(" · ")
+        return parts.filter { it.isNotBlank() }.joinToString(" · ")
     }
 
     // The plans with a status (or any) and the words, newest first
@@ -215,10 +312,12 @@ class DeliberateReader(private val context: Context) {
 
         // Packages are plans with a tracking number that haven't been marked received
         if (kind == "packages" || kind == "all") {
-            val received = PackageStore(context).received()
+            val store = PackageStore(context)
+            val received = store.received()
+            val noDay = store.noDay()
             graph.dao.packagesNow().filter { it.id !in received && hasWords(words, it.title, it.trackingNumber) }
                 .forEach { lines.add("id ${it.id} · package · ${planSummary(it)} · ${it.packageCarrier} " +
-                    it.trackingNumber) }
+                    it.trackingNumber + if (it.id in noDay) " · shipped that day, arrival day not known yet" else "") }
         }
         return if (lines.isEmpty()) "Nothing found." else lines.joinToString("\n")
     }

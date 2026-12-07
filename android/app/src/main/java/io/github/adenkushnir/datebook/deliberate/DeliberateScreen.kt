@@ -3,6 +3,7 @@
 // are behind the clock button and a new chat behind the plus
 package io.github.adenkushnir.datebook.deliberate
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +49,10 @@ import androidx.compose.ui.unit.sp
 import io.github.adenkushnir.datebook.DatebookCard
 import io.github.adenkushnir.datebook.Muted
 import io.github.adenkushnir.datebook.SectionLabel
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.fasterxml.jackson.module.kotlin.readValue
+import io.github.adenkushnir.datebook.journeys.Journey
+import io.github.adenkushnir.datebook.journeys.JourneySteps
 import io.github.adenkushnir.datebook.ui.DatebookIcons
 import io.github.adenkushnir.datebook.ui.GelButton
 import io.github.adenkushnir.datebook.ui.GelSwitch
@@ -67,6 +72,8 @@ const val VIEW_RULES = "rules"
 private val ME_SHAPE = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
 private val ME_GEL = Brush.verticalGradient(listOf(Color(0xFF52C0F6), Color(0xFF178DE0)))
 private val WARN = Color(0xFFFFBE6A)
+private val CHIP_FILL = Color(0xFF5ADBEA).copy(alpha = 0.2f)  // a flight preview's travel chips, in Aero aqua
+private val CHIP_EDGE = Color(0xFF5ADBEA)
 private val WHEN = DateTimeFormatter.ofPattern("EEE MMM d, h:mm a", Locale.US)
 private val WEB_LINK = Regex("https?://[^\\s<>]+")
 private val LINK_BLUE = Color(0xFF9FD8FF)
@@ -100,6 +107,7 @@ class DeliberateActions(
     val onRetry: suspend (Long) -> Unit = {},
     val onRuleOn: suspend (Rule, Boolean) -> Unit = { _, _ -> },
     val onDeleteRule: suspend (Long) -> Unit = {},
+    val onAddJourney: suspend (Long) -> Unit = {},
     val onOpenChat: (Long) -> Unit = {},
     val onNewChat: () -> Unit = {},
 )
@@ -267,6 +275,7 @@ private fun LineView(line: DeliberateLine, changes: List<DeliberateChange>, busy
             }
         }
         LINE_PREVIEW -> PreviewCard(line, data, busy, actions, work)
+        LINE_JOURNEY -> JourneyCard(line, data, busy, actions, work)
         LINE_DONE -> DatebookCard {
             Text(line.text)
             val changeId = (data["changeId"] as? Number)?.toLong() ?: 0
@@ -300,15 +309,98 @@ private fun LineView(line: DeliberateLine, changes: List<DeliberateChange>, busy
     }
 }
 
-// A preview: what will change, what the new rules cover, and Confirm / Cancel (or what was decided)
+// A new flight in a preview: "New flight plan", the route big with the number, departure and landing, the airport,
+// and this plan's travel as aqua chips
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FlightPreview(card: Map<*, *>) {
+    val chip = RoundedCornerShape(50)
+    Muted(card["heading"]?.toString() ?: "New flight plan")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Text(card["route"].toString(), fontSize = 28.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f))
+        Muted(card["number"].toString())
+    }
+    Row(Modifier.fillMaxWidth()) {
+        Text(card["departs"].toString(), modifier = Modifier.weight(1f))
+        Muted(card["lands"].toString())
+    }
+
+    // The airport and terminal, when known
+    if (card["airport"].toString().isNotBlank()) {
+        Muted(card["airport"].toString())
+    }
+
+    // Say so when there's no live data yet
+    if (card["found"] != true) {
+        Muted("No live data yet: Datebook fills in the times when the flight shows up.")
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One chip per travel setting
+        for (text in (card["chips"] as? List<*>).orEmpty()) {
+            Text(text.toString(), fontSize = 14.sp, modifier = Modifier.clip(chip).background(CHIP_FILL)
+                .border(1.dp, CHIP_EDGE, chip).padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+    }
+}
+
+// A journey from find_journey: when you'd get there and how long it takes, every step, then Add as a plan (saved
+// straight to your calendar) and Other times (asks Deliberate); once added it says so
+@Composable
+private fun JourneyCard(line: DeliberateLine, data: Map<String, Any?>, busy: Boolean, actions: DeliberateActions,
+    work: (suspend () -> Unit) -> Unit) {
+    val journey = remember(line.id) {
+        runCatching { jacksonObjectMapper().readValue<Journey>(data["journey"].toString()) }.getOrNull()
+    } ?: return
+    val arrive = Instant.ofEpochMilli(journey.arrive).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+    DatebookCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Journey · there by $arrive")
+            Text("", modifier = Modifier.weight(1f))
+            Text(minutesText(journey.minutes), fontWeight = FontWeight.SemiBold)
+        }
+        JourneySteps(journey)
+
+        // Add it until it's added, then say so
+        if (line.state.isBlank()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GelButton(onClick = { work { actions.onAddJourney(line.id) } }, green = true, enabled = !busy) {
+                    Text("Add as a plan")
+                }
+                GlassButton(onClick = { work { actions.onSend("Other times for that journey?") } }, enabled = !busy) {
+                    Text("Other times")
+                }
+            }
+        } else {
+            Muted("✓ Added to your calendar")
+        }
+    }
+}
+
+// A preview: a new flight's card (then the other changes under "Also"), a line per change, what the new rules cover,
+// and Confirm / Cancel (or what was decided)
 @Composable
 private fun PreviewCard(line: DeliberateLine, data: Map<String, Any?>, busy: Boolean, actions: DeliberateActions,
     work: (suspend () -> Unit) -> Unit) {
     DatebookCard {
         SectionLabel("Preview · ${line.text}")
+        val card = data["card"] as? Map<*, *>
+        val lines = (data["lines"] as? List<*>).orEmpty()
+
+        // A new flight gets its card, with the other changes listed under it
+        if (card != null) {
+            FlightPreview(card)
+        }
+
+        // The other changes go under "Also"
+        if (card != null && lines.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Muted("Also")
+        }
 
         // One line per change
-        for (text in (data["lines"] as? List<*>).orEmpty()) {
+        for (text in lines) {
             Text(linked(text.toString()))
         }
         val matches = (data["matches"] as? List<*>).orEmpty()

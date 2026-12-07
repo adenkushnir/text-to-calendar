@@ -17,11 +17,13 @@ private const val ROUTES_URL = "https://routes.googleapis.com/directions/v2:comp
 private const val ROUTE_FIELDS = "routes.duration"
 private const val LOCATION_WAIT_SECONDS = 15L
 private val MAPPER = ObjectMapper()
+const val RAIL_ONLY = "RAIL"  // Google's trains, subway, PATH and light rail, which Transit plans by first
 
-// The route request: from your location (or home when it isn't known) to the place, by the mode; driving uses live
-// traffic and transit aims to arrive on time; null when there is nowhere to start from
-fun routeBody(from: Pair<Double, Double>?, home: String, to: String, mode: String, arriveAt: Instant):
-    Map<String, Any>? {
+// The route request: from your location (or home when it isn't known) to the place (or the exact spot when given, like
+// a station), by the mode; driving uses live traffic and transit aims to arrive on time (Transit by train only, see
+// trainsFirst; the campus Bus mode allows buses); null when there is nowhere to start from
+fun routeBody(from: Pair<Double, Double>?, home: String, to: String, mode: String, arriveAt: Instant,
+    toSpot: Pair<Double, Double>? = null): Map<String, Any>? {
     // Pick where the trip starts
     val origin = when {
         from != null -> mapOf("location" to mapOf("latLng" to mapOf("latitude" to from.first,
@@ -29,16 +31,32 @@ fun routeBody(from: Pair<Double, Double>?, home: String, to: String, mode: Strin
         home.isNotBlank() -> mapOf("address" to home)
         else -> return null
     }
-    val body = mutableMapOf("origin" to origin, "destination" to mapOf("address" to to),
-        "travelMode" to travelMode(mode).id)
+    val destination = if (toSpot != null) mapOf("location" to mapOf("latLng" to mapOf("latitude" to toSpot.first,
+        "longitude" to toSpot.second))) else mapOf("address" to to)
+    val body = mutableMapOf("origin" to origin, "destination" to destination, "travelMode" to googleMode(mode))
 
     // Add what each mode allows: live traffic for driving, an arrival time for transit
-    if (travelMode(mode).id == TRAVEL_DRIVE) {
+    if (googleMode(mode) == TRAVEL_DRIVE) {
         body["routingPreference"] = "TRAFFIC_AWARE"
-    } else if (travelMode(mode).id == TRAVEL_TRANSIT) {
+    } else if (googleMode(mode) == TRAVEL_TRANSIT) {
         body["arrivalTime"] = arriveAt.toString()
+
+        // Transit goes by train (NJ Transit, subway, PATH), never a Suburban Transit or other public bus, when it can
+        if (trainsFirst(mode)) {
+            body["transitPreferences"] = mapOf("allowedTravelModes" to listOf(RAIL_ONLY))
+        }
     }
     return body
+}
+
+// Return true if a mode plans by train first: Transit does, falling back to buses only when no train route is found
+fun trainsFirst(mode: String): Boolean {
+    return travelMode(mode).id == TRAVEL_TRANSIT
+}
+
+// The same route request with any bus or train allowed, for a second try when no train route is found
+fun anyVehicle(body: Map<String, Any>): Map<String, Any> {
+    return body - "transitPreferences"
 }
 
 // Read the trip's length in whole minutes (rounded up) from Google's reply, or null when there is no route
@@ -53,18 +71,23 @@ fun parseMinutes(json: String): Int? {
     return ceil(seconds / 60).toInt()
 }
 
-// Ask Google how many minutes it takes to get to a place by a mode, arriving at a time; null without a key, without a
-// starting point, without a route, or on any failure; this waits on the network, so call it off the main thread
-fun travelMinutes(context: Context, key: String?, home: String, place: String, mode: String, arriveAt: Instant): Int? {
+// Ask Google how many minutes it takes to get to a place (or an exact spot) by a mode, arriving at a time; null without
+// a key, without a starting point, without a route, or on any failure; this waits on the network, so call it off the
+// main thread
+fun travelMinutes(context: Context, key: String?, home: String, place: String, mode: String, arriveAt: Instant,
+    toSpot: Pair<Double, Double>? = null): Int? {
     // Nothing to ask without a key or a place
-    if (key.isNullOrBlank() || place.isBlank()) {
+    if (key.isNullOrBlank() || (place.isBlank() && toSpot == null)) {
         return null
     }
-    val body = routeBody(currentLocation(context), home, place, mode, arriveAt) ?: return null  // nowhere to start
+    val body = routeBody(currentLocation(context), home, place, mode, arriveAt, toSpot)
+        ?: return null  // nowhere to start
 
     // Any network or reply problem means no travel time
     return try {
         parseMinutes(postJson(context, ROUTES_URL, key, ROUTE_FIELDS, body))
+            ?: if (trainsFirst(mode)) parseMinutes(postJson(context, ROUTES_URL, key, ROUTE_FIELDS, anyVehicle(body)))
+                else null  // no train goes there: any bus or train
     } catch (error: Exception) {  // no internet, a rejected key, or an unreadable reply
         Log.w("Datebook", "travel time failed: ${error.message}")
         null

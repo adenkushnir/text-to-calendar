@@ -68,10 +68,11 @@ fun daysAway(day: LocalDate, today: LocalDate): String {
     }
 }
 
-// When a package arrives, like "Arrives Mon Nov 16" ("Arriving soon" without a day)
-fun arrivalText(plan: Suggestion): String {
+// When a package arrives, like "Arrives Mon Nov 16" ("Arriving soon" without a day); one that only said it shipped
+// keeps the day it shipped instead: "Shipped Thu Dec 3 · Arriving soon"
+fun arrivalText(plan: Suggestion, dayKnown: Boolean = true): String {
     val day = runCatching { LocalDate.parse(plan.start.take(10)) }.getOrNull() ?: return "Arriving soon"
-    return "Arrives ${day.format(DAY_NAME)}"
+    return if (dayKnown) "Arrives ${day.format(DAY_NAME)}" else "Shipped ${day.format(DAY_NAME)} · Arriving soon"
 }
 
 // Remembers which packages you've marked as received (by plan id); they leave the Packages list
@@ -93,5 +94,17 @@ class PackageStore(context: Context) {
     fun unmarkReceived(id: Long) {
         val all = prefs.getStringSet("received", emptySet()).orEmpty() - id.toString()
         prefs.edit().putStringSet("received", all).apply()
+    }
+
+    // The ids of the packages that only said they shipped, so their day is when they shipped, not when they arrive
+    fun noDay(): Set<Long> {
+        return prefs.getStringSet("no-day", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    // Note whether a package's arrival day is known, keeping only the latest few hundred unknown ones
+    fun setDayKnown(id: Long, known: Boolean) {
+        val now = prefs.getStringSet("no-day", emptySet()).orEmpty()
+        val all = if (known) now - id.toString() else (now + id.toString()).toList().takeLast(300).toSet()
+        prefs.edit().putStringSet("no-day", all).apply()
     }
 }

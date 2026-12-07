@@ -19,6 +19,7 @@ import io.github.adenkushnir.datebook.deliberate.habitsOf
 import io.github.adenkushnir.datebook.deliberate.ignoredByRules
 import io.github.adenkushnir.datebook.email.promptQuote
 import io.github.adenkushnir.datebook.flights.FlightStore
+import io.github.adenkushnir.datebook.flights.BOARDING_FROM_TEXT
 import io.github.adenkushnir.datebook.flights.lookupFlight
 import io.github.adenkushnir.datebook.alerts.clearProblemAlert
 import io.github.adenkushnir.datebook.alerts.showProblemAlert
@@ -29,6 +30,7 @@ import io.github.adenkushnir.datebook.pipeline.TextPipeline
 import io.github.adenkushnir.datebook.pipeline.extractEvents
 import io.github.adenkushnir.datebook.pipeline.makeClient
 import io.github.adenkushnir.datebook.places.TravelSettings
+import io.github.adenkushnir.datebook.lists.PackageStore
 import io.github.adenkushnir.datebook.lists.showPackageMoved
 import io.github.adenkushnir.datebook.places.findPlace
 import io.github.adenkushnir.datebook.prompts.SuggestionNotifier
@@ -83,11 +85,13 @@ class AppGraph private constructor(context: Context) {
         },
         calendar = { from, to -> calendarEvents(context, from, to, calendarSwitches.switchedOff()) },
         findPlace = { place -> findPlace(context, mapsKeyStore.load(), travelSettings.home(), place) },
-        lookupFlight = { flight, date -> lookupFlight(flightsKeyStore.load(), flight, date)?.also {
+        lookupFlight = { flight, date, leg -> lookupFlight(flightsKeyStore.load(), flight, date, leg)?.also {
             flightStore.save(date, it)  // remembered for the card and the checks
         } },
+        onBoarding = { flight, date, time -> flightStore.setBoarding(flight, date, time, BOARDING_FROM_TEXT) },
         onWithdrawn = { notifier.cancel(it) },
         onPackageMoved = { title, newDay, oldDay -> showPackageMoved(context, title, newDay, oldDay) },
+        onPackageDay = { id, known -> PackageStore(context).setDayKnown(id, known) },  // "shipped" has no day yet
         guessTimes = { text, receivedAt, zone -> offlineDates.find(text, receivedAt, ZoneId.of(zone)) },
         onFollowUpsSaved = { CoroutineScope(Dispatchers.IO).launch { bookNextFollowUp(context) } },
         // Show a problem's quiet alert when it reaches its limit, and clear it once it's fixed

@@ -115,14 +115,29 @@ import io.github.adenkushnir.datebook.followups.WeekAheadSettings
 import io.github.adenkushnir.datebook.followups.bookNextFollowUp
 import io.github.adenkushnir.datebook.followups.weekDays
 import io.github.adenkushnir.datebook.followups.scheduleFollowUps
+import io.github.adenkushnir.datebook.calendar.canWriteCalendar
+import io.github.adenkushnir.datebook.calendar.writableCalendars
+import io.github.adenkushnir.datebook.calendar.writeCalendarId
+import io.github.adenkushnir.datebook.flights.BOARDING_MINUTES
+import io.github.adenkushnir.datebook.flights.boardingMinutes
+import io.github.adenkushnir.datebook.leaveby.boardingFor
+import io.github.adenkushnir.datebook.leaveby.flightFor
+import io.github.adenkushnir.datebook.leaveby.leadMinutes
+import io.github.adenkushnir.datebook.flights.FLIGHT_EARLY_MINUTES
+import io.github.adenkushnir.datebook.flights.isFlightTitle
 import io.github.adenkushnir.datebook.flights.statusLine
 import io.github.adenkushnir.datebook.leaveby.LeaveByStore
+import io.github.adenkushnir.datebook.leaveby.earlyFor
 import io.github.adenkushnir.datebook.leaveby.eventKey
+import io.github.adenkushnir.datebook.leaveby.planLeaveBy
 import io.github.adenkushnir.datebook.leaveby.scheduleLeaveBy
+import io.github.adenkushnir.datebook.deliberate.markDeliberateTrips
+import io.github.adenkushnir.datebook.deliberate.tripTravelLines
 import io.github.adenkushnir.datebook.pipeline.IncomingText
 import io.github.adenkushnir.datebook.pipeline.eventTimes
 import io.github.adenkushnir.datebook.pipeline.maskKey
 import io.github.adenkushnir.datebook.pipeline.summary
+import io.github.adenkushnir.datebook.places.TRAVEL_WALK
 import io.github.adenkushnir.datebook.places.mapsIntent
 import io.github.adenkushnir.datebook.scenery.MotionSettings
 import io.github.adenkushnir.datebook.scenery.SceneBackdrop
@@ -156,6 +171,39 @@ import io.github.adenkushnir.datebook.setup.setupFinished
 import io.github.adenkushnir.datebook.setup.showSamplePrompt
 import io.github.adenkushnir.datebook.summary.scheduleSummary
 import io.github.adenkushnir.datebook.extras.scheduleEvening
+import io.github.adenkushnir.datebook.journeys.Journey
+import io.github.adenkushnir.datebook.places.TRAVEL_DRIVE
+import io.github.adenkushnir.datebook.places.TRAVEL_TRANSIT
+import io.github.adenkushnir.datebook.prompts.isChange
+import io.github.adenkushnir.datebook.journeys.FlightDialog
+import io.github.adenkushnir.datebook.journeys.JourneyStep
+import io.github.adenkushnir.datebook.journeys.JourneyStore
+import io.github.adenkushnir.datebook.journeys.STEP_BIKE
+import io.github.adenkushnir.datebook.journeys.STEP_BOARD
+import io.github.adenkushnir.datebook.journeys.journeyMode
+import io.github.adenkushnir.datebook.journeys.hasPublicBus
+import io.github.adenkushnir.datebook.places.trainsFirst
+import io.github.adenkushnir.datebook.places.TRAVEL_BIKE
+import io.github.adenkushnir.datebook.journeys.STEP_DRIVE
+import io.github.adenkushnir.datebook.journeys.STEP_FLIGHT
+import io.github.adenkushnir.datebook.journeys.STEP_WALK
+import io.github.adenkushnir.datebook.journeys.TrainPickerDialog
+import io.github.adenkushnir.datebook.journeys.journeyChoices
+import io.github.adenkushnir.datebook.journeys.planJourney
+import io.github.adenkushnir.datebook.journeys.withFlightSteps
+import io.github.adenkushnir.datebook.journeys.withLiveTrain
+import io.github.adenkushnir.datebook.journeys.STEP_ORDER
+import io.github.adenkushnir.datebook.journeys.ORDER_MINUTES
+import io.github.adenkushnir.datebook.buses.CampusBuses
+import io.github.adenkushnir.datebook.buses.campusChoices
+import io.github.adenkushnir.datebook.buses.withCampusLive
+import io.github.adenkushnir.datebook.places.uberIntent
+import io.github.adenkushnir.datebook.prompts.UpdateRow
+import io.github.adenkushnir.datebook.prompts.updateRows
+import io.github.adenkushnir.datebook.calendar.readEvent
+import io.github.adenkushnir.datebook.flights.checkInLink
+import io.github.adenkushnir.datebook.flights.flightOfTitle
+import io.github.adenkushnir.datebook.tracking.trackLinkFor
 import io.github.adenkushnir.datebook.trains.ON_THE_DAY
 import io.github.adenkushnir.datebook.trains.TrainBoard
 import io.github.adenkushnir.datebook.trains.TrainChoices
@@ -179,7 +227,10 @@ import io.github.adenkushnir.datebook.trains.wantsTrain
 import io.github.adenkushnir.datebook.data.noteTitle
 import io.github.adenkushnir.datebook.notes.NotesActions
 import io.github.adenkushnir.datebook.notes.NotesScreen
-import io.github.adenkushnir.datebook.lists.LIST_PACKAGES
+import io.github.adenkushnir.datebook.lists.LIST_TODO
+import io.github.adenkushnir.datebook.data.newTodo
+import io.github.adenkushnir.datebook.data.setTodoDone
+import io.github.adenkushnir.datebook.data.todosToShow
 import io.github.adenkushnir.datebook.lists.ListsActions
 import io.github.adenkushnir.datebook.lists.ListsContent
 import io.github.adenkushnir.datebook.lists.ListsScreen
@@ -200,6 +251,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.runningFold
@@ -220,6 +273,7 @@ const val ROUTE_SETTINGS_PLACES = "settings/places"
 const val ROUTE_SETTINGS_FLIGHTS = "settings/flights"
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,
     Manifest.permission.ACCESS_COARSE_LOCATION)
+private val CALENDAR_PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
 const val ROUTE_SETTINGS_NOTIFICATIONS = "settings/notifications"
 const val ROUTE_SETTINGS_PRIVACY = "settings/privacy"
 const val ROUTE_SETTINGS_ABOUT = "settings/about"
@@ -319,6 +373,8 @@ class MainActivity : ComponentActivity() {
         val bills by billsFlow.collectAsState(initial = emptyList())
         val loosePlans by looseFlow.collectAsState(initial = emptyList())
         val assignmentsFlow = remember { graph.dao.watchOpenFollowUps(KIND_ASSIGNMENT) }
+        val todosFlow = remember { graph.dao.watchTodos() }
+        val allTodos by todosFlow.collectAsState(initial = emptyList())
         val packagesFlow = remember { graph.dao.watchPackages() }
         val tripPlansFlow = remember { graph.dao.watchTripPlans() }
         val assignments by assignmentsFlow.collectAsState(initial = emptyList())
@@ -326,7 +382,7 @@ class MainActivity : ComponentActivity() {
         val tripPlans by tripPlansFlow.collectAsState(initial = emptyList())
         val packageStore = remember { PackageStore(applicationContext) }
         var received by remember { mutableStateOf(packageStore.received()) }
-        var listShown by rememberSaveable { mutableStateOf(LIST_PACKAGES) }
+        var listShown by rememberSaveable { mutableStateOf(LIST_TODO) }
         var chatId by rememberSaveable { mutableLongStateOf(0L) }  // Deliberate's open chat (0 for a new one)
         var deliberateView by rememberSaveable { mutableStateOf(VIEW_CHAT) }
         val openTab: (String) -> Unit = { route ->
@@ -346,6 +402,13 @@ class MainActivity : ComponentActivity() {
         val askPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             refresh()
         }
+        LaunchedEffect(status.calendar) {
+            // Reading the calendar is allowed but not writing (Datebook before 1.3.0): ask once, which Android
+            // grants without asking you again, so confirmed plans go straight onto the calendar
+            if (status.calendar && !canWriteCalendar(applicationContext)) {
+                askPermission.launch(Manifest.permission.WRITE_CALENDAR)
+            }
+        }
         LifecycleResumeEffect(Unit) {
             refresh()  // re-check every step when you come back from Android's settings
             onPauseOrDispose {}
@@ -362,6 +425,7 @@ class MainActivity : ComponentActivity() {
             scheduleCanvas(applicationContext)  // start the 6-hour Canvas checks while a feed link is saved
             scheduleFencing(applicationContext)  // book the 7 AM fencing search if it isn't booked
             bookNextFollowUp(applicationContext)  // and book the next one due, on time
+            markDeliberateTrips(applicationContext, graph.dao)  // Deliberate's plans with planned travel join Trips
             graph.offlineDates.prepare()  // download the offline date model the first time there's internet
 
             // Keep checking Gmail while you're signed in
@@ -374,7 +438,7 @@ class MainActivity : ComponentActivity() {
             askNotifications = { askNotifications(askPermission::launch) },
             checkAndSaveKey = { key -> checkAndSaveKey(graph, key, refresh) },
             openBattery = { startActivity(appDetails()) },
-            askCalendar = { askPermission.launch(Manifest.permission.READ_CALENDAR) },
+            askCalendar = { askPermissions.launch(CALENDAR_PERMISSIONS) },
             saveMapsKey = { key -> graph.mapsKeyStore.save(key); refresh() },
         )
         LaunchedEffect(openList) {
@@ -514,8 +578,12 @@ class MainActivity : ComponentActivity() {
                     received = packageStore.received()  // Deliberate may have marked or un-marked packages meanwhile
                 }
                 val today = LocalDate.now()
+                val tripTravel by produceState(emptyMap<Long, String>(), tripPlans) {
+                    value = tripTravelLines(applicationContext, tripPlans)  // how you get to each trip plan
+                }
                 val content = ListsContent(packages.filter { it.id !in received }, assignments,
-                    tripsOf(tripPlans, today), bills, today)
+                    tripsOf(tripPlans, today), bills, today, todosToShow(allTodos, today), tripTravel,
+                    remember(packages) { packageStore.noDay() })  // packages that only said they shipped
                 val listActions = ListsActions(
                     onTrack = { url -> openLink(url) },
                     onGotIt = { id -> packageStore.markReceived(id); received = packageStore.received() },
@@ -529,6 +597,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onItemLink = { id, link ->
                         scope.launch { graph.dao.followUp(id)?.let { graph.dao.updateFollowUp(it.copy(link = link)) } }
+                    },
+                    onTodo = { id, done -> scope.launch { setTodoDone(graph.dao, id, done) } },
+                    onAddTodo = { words, day ->
+                        scope.launch {
+                            graph.dao.saveFollowUp(newTodo(words, day, System.currentTimeMillis(),
+                                ZoneId.systemDefault()))
+                            bookNextFollowUp(applicationContext)
+                        }
                     },
                 )
                 Tabbed(ROUTE_LISTS, openTab) {
@@ -577,6 +653,7 @@ class MainActivity : ComponentActivity() {
                     onRetry = { id -> deliberate.retry(id) },
                     onRuleOn = { rule, on -> deliberate.setRuleOn(rule, on) },
                     onDeleteRule = { id -> deliberate.deleteRule(id) },
+                    onAddJourney = { id -> deliberate.addJourney(id) },
                     onOpenChat = { id -> chatId = id },
                     onNewChat = { chatId = 0 },
                 )
@@ -639,8 +716,12 @@ class MainActivity : ComponentActivity() {
             composable(ROUTE_SETTINGS_CALENDARS) {
                 val calendars = remember(status.calendar) { phoneCalendars(applicationContext) }  // again once allowed
                 val switches = graph.calendarSwitches
+                val writable = remember(status.calendar) { writableCalendars(applicationContext) }
+                val firstWriteTo = remember { writeCalendarId(applicationContext, switches.writeCalendar()) }
+                var writeTo by remember { mutableStateOf(firstWriteTo) }
                 CalendarsPage(status.calendar, calendars, switches::isOn, switches::set, actions.askCalendar,
-                    onBack = { nav.popBackStack() })
+                    onBack = { nav.popBackStack() }, writable = writable, writeTo = writeTo,
+                    setWriteTo = { switches.setWriteCalendar(it); writeTo = it })
             }
             composable(ROUTE_SETTINGS_PLACES) {
                 val travel = graph.travelSettings
@@ -864,8 +945,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // A plan's card (a suggestion, or a calendar event shown as one) with its travel modes, live trains on its day,
-    // flight status and buttons; changes to the travel mode or train are remembered for its leave-by alert
+    // A plan's card (a suggestion, or a calendar event shown as one) with its travel modes and how early to be there,
+    // live trains on its day, flight status (with when to be at the airport) and buttons; changes to the travel mode,
+    // early minutes or train are remembered for its leave-by alert
     @Composable
     private fun PlanCard(
         graph: AppGraph,
@@ -879,6 +961,44 @@ class MainActivity : ComponentActivity() {
         var travelMode by remember(plan) { mutableStateOf(plan?.let { modeFor(graph, it) }) }
         var trainChoices by remember { mutableStateOf<TrainChoices?>(null) }
         var trainRefresh by remember { mutableIntStateOf(0) }
+        var early by remember(plan) { mutableStateOf<Int?>(null) }
+        var journey by remember(plan) { mutableStateOf<Journey?>(null) }
+        var picking by remember(plan) { mutableStateOf(false) }  // the train picker is open
+        var pickBuses by remember(plan) { mutableStateOf(false) }  // it's for a campus bus
+        var choices by remember(plan) { mutableStateOf<List<Journey>?>(null) }  // null while they load
+        var flightOpen by remember(plan) { mutableStateOf(false) }
+        var updateRows by remember(plan) { mutableStateOf(emptyList<UpdateRow>()) }  // a text's update
+        LaunchedEffect(plan) {
+            val shown = plan ?: return@LaunchedEffect
+
+            // Only a text's update compares with the event as it is
+            if (isChange(shown)) {
+                updateRows = withContext(Dispatchers.IO) {
+                    updateRows(readEvent(applicationContext, shown.calendarEventId), shown)
+                }
+            }
+        }
+        LaunchedEffect(picking) {
+            val shown = plan ?: return@LaunchedEffect
+            val current = journey ?: return@LaunchedEffect
+
+            // Look for the other trains (or campus buses) each time the picker opens
+            if (picking) {
+                choices = null
+                choices = withContext(Dispatchers.IO) {
+                    if (pickBuses) CampusBuses.timetable(applicationContext)?.let { campusChoices(current, it) }
+                        ?: listOf(current) else otherTrains(graph, shown, current, early ?: 0)
+                }
+            }
+        }
+        LaunchedEffect(plan) {
+            val shown = plan ?: return@LaunchedEffect
+            early = earlyFor(applicationContext, shown.title, shown.location, planBegin(shown))
+        }
+        LaunchedEffect(plan, travelMode, early, trainRefresh) {
+            val shown = plan ?: return@LaunchedEffect
+            journey = withContext(Dispatchers.IO) { journeyFor(graph, shown, travelMode, early ?: 0) }
+        }
         LaunchedEffect(plan, travelMode, trainRefresh) {
             val shown = plan ?: return@LaunchedEffect
             trainChoices = trainsBefore(graph, shown)
@@ -894,9 +1014,41 @@ class MainActivity : ComponentActivity() {
             onBack = onBack,
             onAdd = onAdd,
             onIgnore = onIgnore,
+            updateRows = updateRows,
+            onOpenEvent = plan?.takeIf { isChange(it) }?.let { shown -> { openCalendarEvent(shown) } },
+            onShowOnWall = plan?.takeIf { !isChange(it) && it.start.isNotBlank() }?.let { shown ->
+                { showPlanOnWall(shown) }
+            },
             onOpenMaps = { place -> openMaps(place, travelMode ?: graph.travelSettings.mode()) },
             onTrack = { url -> openLink(url) },
             flightStatus = plan?.let { flightStatusFor(graph, it) },
+            beThere = plan?.let { shown -> early?.let { beThereFor(shown, it) } },
+            journey = journey,
+            onJourneyStep = { step ->
+                val shown = plan ?: return@SuggestionScreen
+
+                // Walks and drives open Maps for that part; ordering an Uber opens Uber; a campus bus opens the bus
+                // picker and other rides the train picker; boarding and the flight open its details
+                if (step.kind == STEP_WALK || step.kind == STEP_DRIVE || step.kind == STEP_BIKE) {
+                    openMapsLeg(step)
+                } else if (step.kind == STEP_ORDER) {
+                    openUber(shown.location)
+                } else if (step.kind == STEP_BOARD || step.kind == STEP_FLIGHT) {
+                    flightOpen = isFlight(shown)
+                } else {
+                    pickBuses = step.busTrip.isNotBlank()
+                    picking = true
+                }
+            },
+            early = early?.takeIf { plan?.location?.isNotBlank() == true },
+            earlyHint = plan?.let { earlyHintFor(it) },
+            onEarly = { minutes ->
+                val shown = plan ?: return@SuggestionScreen
+                LeaveByStore(applicationContext).setEarly(eventKey(shown.title, planBegin(shown)), minutes)
+                early = minutes
+                trainRefresh += 1
+                lifecycleScope.launch(Dispatchers.IO) { planLeaveBy(applicationContext) }  // book the alert again
+            },
             trains = trainChoices,
             guessText = guessText,
             onOpenCalendar = onOpenCalendar,
@@ -905,6 +1057,7 @@ class MainActivity : ComponentActivity() {
                 val key = eventKey(shown.title, planBegin(shown))
                 graph.trainStore.setChoice(key, row.pick.trainId)
                 graph.trainStore.setPick(key, row.pick)
+                LeaveByStore(applicationContext).setTrainNote(key, "", "")  // your own pick: no "was cancelled" note
                 trainRefresh += 1
             },
             onSwitchOrigin = { code ->
@@ -919,6 +1072,43 @@ class MainActivity : ComponentActivity() {
                 travelMode = mode
             },
         )
+        val shown = plan ?: return
+        val current = journey
+        val (flying, flight) = remember(shown) { flightFor(applicationContext, shown.title, planBegin(shown)) }
+
+        // The train picker, while it's open
+        if (picking && current != null) {
+            val beThere = planBegin(shown) - leadMinutes(early ?: 0, flying, flight,
+                boardingFor(applicationContext, shown.title, planBegin(shown), flight).first) * 60_000L
+            TrainPickerDialog(choices, current, beThere, onPick = { picked ->
+                pickJourney(graph, shown, picked)
+                journey = picked
+                picking = false
+                trainRefresh += 1
+            }, onDismiss = { picking = false }, buses = pickBuses)
+        }
+
+        // The flight's details, while they're open
+        if (flightOpen) {
+            val clock = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+            val at = { instant: Instant? -> instant?.atZone(ZoneId.systemDefault())?.format(clock) ?: "not known" }
+            val departs = flight?.departScheduled ?: flight?.departBest
+            val number = flight?.number ?: shown.flight
+            val lines = listOf(
+                "Terminal · gate" to listOf(flight?.terminal, flight?.gate).filter { !it.isNullOrBlank() }
+                    .joinToString(" · ").ifBlank { "not posted yet" },
+                "Boarding" to boardingFor(applicationContext, shown.title, planBegin(shown), flight)
+                    .let { (lead, real) ->
+                    (if (real) "" else "about ") + at(departs?.minusSeconds(lead * 60L)) +
+                        if (real) "" else " (a guess: share your boarding pass or tell Deliberate)" },
+                "Departs" to at(flight?.departBest ?: departs),
+                "Lands" to at(flight?.arriveBest ?: flight?.arriveScheduled) +
+                    (flight?.toCity?.ifBlank { null }?.let { " · $it" } ?: ""))
+            val track = trackLinkFor(shown.flight, "", "")
+            FlightDialog(shown.title, flight?.let { statusLine(it) } ?: "No live status yet", lines,
+                onCheckIn = { openLink(checkInLink(number)) }, onTrack = track?.let { link -> { openLink(link.url) } },
+                onDismiss = { flightOpen = false })
+        }
     }
 
     // Home's events: the next month of your switched-on calendars, matched to the plans you added, or without calendar
@@ -1102,8 +1292,143 @@ class MainActivity : ComponentActivity() {
         return graph.flightStore.info(plan.flight, plan.start)?.let { statusLine(it) }
     }
 
+    // The other ways to make a plan's trip for the train picker (see journeyChoices); off the main thread
+    private fun otherTrains(graph: AppGraph, plan: Suggestion, current: Journey, early: Int): List<Journey> {
+        val begin = planBegin(plan)
+        val flight = flightFor(applicationContext, plan.title, begin).second
+        val lead = leadMinutes(early, isFlight(plan), flight, boardingFor(applicationContext, plan.title, begin,
+            flight).first)
+        return journeyChoices(applicationContext, graph.mapsKeyStore.load(), graph.travelSettings.home(), plan.location,
+            plan.location.substringBefore(","), current.mode, begin - lead * 60_000L, current)
+    }
+
+    // Keep the train you picked for a plan: the journey (kept as picked, so it's refreshed leaving at the same time)
+    // and, for NJ Transit, the train's number, so the day's live pick and the leave-by alert follow it
+    private fun pickJourney(graph: AppGraph, plan: Suggestion, picked: Journey) {
+        val key = eventKey(plan.title, planBegin(plan))
+        JourneyStore(applicationContext).save(key, picked, System.currentTimeMillis(), picked = true)
+        val number = picked.steps.firstOrNull { it.trainId.isNotBlank() }?.trainId
+
+        // The train's number, when Google gave it
+        if (number != null) {
+            graph.trainStore.setChoice(key, number)
+        }
+        lifecycleScope.launch(Dispatchers.IO) { planLeaveBy(applicationContext) }
+    }
+
+    // Put a plan's card up on the wall at home (Show on wall), then say whether it went up
+    private fun showPlanOnWall(plan: Suggestion) {
+        lifecycleScope.launch {
+            val problem = NestorLink.showOnWall(applicationContext, plan.title, plan.start, plan.location)
+            Toast.makeText(this@MainActivity, problem ?: "On the wall at home", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Open Uber (the app, or its website) with the place as the drop-off; nothing is booked until you confirm there
+    private fun openUber(place: String) {
+        // Open it, or say nothing can
+        try {
+            startActivity(uberIntent(place))
+        } catch (error: ActivityNotFoundException) {  // no Uber app or browser installed
+            Toast.makeText(this, "Couldn't open Uber", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Open Google Maps for one walk or drive of a trip, from where it starts (or where you are) to where it ends
+    private fun openMapsLeg(step: JourneyStep) {
+        // Maps' mode for the kind of step
+        val mode = when (step.kind) {
+            STEP_DRIVE -> TRAVEL_DRIVE
+            STEP_BIKE -> TRAVEL_BIKE
+            else -> TRAVEL_WALK
+        }
+
+        // Open the maps app, or say there isn't one
+        try {
+            startActivity(mapsIntent(step.toName, mode, step.fromName))
+        } catch (error: ActivityNotFoundException) {  // no maps app or browser installed
+            Toast.makeText(this, "No maps app found", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // A plan's journey for its card: the kept one, worked out again when it was kept for another mode or (on the plan's
+    // day) over 10 minutes ago, with the picked NJ Transit train's live state and campus buses' live times (within the
+    // next 2 hours); null for plans without a place, changes and plans already past (call it off the main thread)
+    private fun journeyFor(graph: AppGraph, plan: Suggestion, mode: String?, early: Int): Journey? {
+        val begin = planBegin(plan)
+        val now = System.currentTimeMillis()
+
+        // Only plans you still have to get to
+        if (plan.location.isBlank() || isChange(plan) || begin <= now) {
+            return null
+        }
+        val key = eventKey(plan.title, begin)
+        val wanted = mode ?: graph.travelSettings.mode()
+        val store = JourneyStore(applicationContext)
+        val kept = store.journey(key)?.takeIf { it.first.mode == journeyMode(wanted) }  // another mode plans again
+        val busAgain = kept != null && trainsFirst(kept.first.mode) && hasPublicBus(kept.first) &&
+            now - kept.second > 6 * 3600_000L  // a bus kept from before trains came first, or when no train went
+        val stale = kept == null || busAgain || (isPlanDay(plan) && now - kept.second > 10 * 60_000)
+        val (flying, flight) = flightFor(applicationContext, plan.title, begin)
+        val (boarding, real) = boardingFor(applicationContext, plan.title, begin, flight)
+        val source = if (!real) "" else flightOfTitle(plan.title)?.let {
+            graph.flightStore.boarding(it, Instant.ofEpochMilli(begin).atZone(ZoneId.systemDefault()).toLocalDate()
+                .toString())?.second
+        }.orEmpty()
+        val picked = kept != null && store.picked(key)  // a picked train is kept by leaving at the same time
+        val planned = if (!stale) kept!!.first else planJourney(applicationContext, graph.mapsKeyStore.load(),
+            graph.travelSettings.home(), plan.location, plan.location.substringBefore(","), wanted,
+            if (picked) kept!!.first.leave else null,
+            if (picked) null else begin - leadMinutes(early, isFlight(plan), flight, boarding) * 60_000L,
+            orderMinutes = LeaveByStore(applicationContext).orderMinutes(key) ?: ORDER_MINUTES)
+            ?.also { store.save(key, it, now, picked) } ?: kept?.first ?: return null
+        val bus = planned.steps.firstOrNull { it.busTrip.isNotBlank() }
+        val live = if (bus != null && bus.starts > now - 30 * 60_000L && bus.starts < now + 2 * 3600_000L) {
+            withCampusLive(planned, CampusBuses.predictions())
+        } else {
+            planned
+        }
+        val gate = listOfNotNull(flight?.terminal?.ifBlank { null }?.let { "Terminal $it" },
+            flight?.gate?.ifBlank { null }?.let { "gate $it" }).joinToString(", ")
+        val journey = if (!flying) live else withFlightSteps(live, flight?.number ?: plan.flight,
+            (flight?.departScheduled ?: flight?.departBest)?.toEpochMilli() ?: begin, boarding, gate,
+            (flight?.arriveBest ?: flight?.arriveScheduled)?.toEpochMilli(), flight?.toCity.orEmpty(),
+            ZoneId.systemDefault(), source)
+        val pick = graph.trainStore.pick(key) ?: return journey
+        return withLiveTrain(journey, pick.trainId, pick.track, pick.secondsLate / 60,
+            pick.status.contains("cancel", ignoreCase = true))
+    }
+
+    // Return true if a plan is a flight ("Flight B61234 EWR → BOS", or one with a flight number)
+    private fun isFlight(plan: Suggestion): Boolean {
+        return plan.flight.isNotBlank() || isFlightTitle(plan.title)
+    }
+
+    // A flight's "Be at the airport by 5:35 PM" line (null for other plans)
+    private fun beThereFor(plan: Suggestion, early: Int): String? {
+        // Only flights
+        if (!isFlight(plan)) {
+            return null
+        }
+        val clock = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+        val (_, flight) = flightFor(applicationContext, plan.title, planBegin(plan))
+        val (boarding, real) = boardingFor(applicationContext, plan.title, planBegin(plan), flight)
+        val at = Instant.ofEpochMilli(planBegin(plan) - leadMinutes(early, true, flight, boarding) * 60_000L)
+            .atZone(ZoneId.systemDefault())
+        val boards = Instant.ofEpochMilli(planBegin(plan) - boarding * 60_000L).atZone(ZoneId.systemDefault())
+        val about = if (real) "" else "about "
+        return "Be at the airport by ${at.format(clock)} · boarding $about${boards.format(clock)}"
+    }
+
+    // Under the stepper for flights still on the default: where the minutes come from (null otherwise)
+    private fun earlyHintFor(plan: Suggestion): String? {
+        val chosen = LeaveByStore(applicationContext).early(eventKey(plan.title, planBegin(plan)))
+        return if (!isFlight(plan)) null else (if (chosen == null) "Flights start at $FLIGHT_EARLY_MINUTES min. " else
+            "") + "For flights this counts from boarding (about $BOARDING_MINUTES min before departure)."
+    }
+
     // Return true if a plan gets NJ Transit trains: it goes by transit, has a place, and an NJ Transit account is saved
-    private fun showsTrains(graph: AppGraph, plan: Suggestion): Boolean {
+    private suspend fun showsTrains(graph: AppGraph, plan: Suggestion): Boolean {
         return !graph.njtUserStore.load().isNullOrBlank() && wantsTrain(applicationContext, plan)
     }
 
@@ -1115,7 +1440,7 @@ class MainActivity : ComponentActivity() {
 
     // What a plan's train section shows before the live list loads: nothing for other plans, "Trains show on the day"
     // before its day, or "Loading trains…"
-    private fun trainsBefore(graph: AppGraph, plan: Suggestion): TrainChoices? {
+    private suspend fun trainsBefore(graph: AppGraph, plan: Suggestion): TrainChoices? {
         // Pick the waiting message for the plan
         return when {
             !showsTrains(graph, plan) -> null

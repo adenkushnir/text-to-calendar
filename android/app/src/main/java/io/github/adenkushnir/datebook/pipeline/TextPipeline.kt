@@ -3,6 +3,8 @@
 package io.github.adenkushnir.datebook.pipeline
 import io.github.adenkushnir.datebook.calendar.CalendarEvent
 import io.github.adenkushnir.datebook.calendar.alreadyOnCalendar
+import io.github.adenkushnir.datebook.deliberate.mergeBring
+import io.github.adenkushnir.datebook.prompts.updatedNotes
 import io.github.adenkushnir.datebook.calendar.clashText
 import io.github.adenkushnir.datebook.calendar.clashesFor
 import io.github.adenkushnir.datebook.data.DatebookDao
@@ -22,8 +24,7 @@ import io.github.adenkushnir.datebook.data.suggestionOf
 import io.github.adenkushnir.datebook.capture.SHOP_APPS
 import io.github.adenkushnir.datebook.capture.isShippingNews
 import io.github.adenkushnir.datebook.flights.FlightInfo
-import io.github.adenkushnir.datebook.flights.flightTitle
-import io.github.adenkushnir.datebook.flights.zonedText
+import io.github.adenkushnir.datebook.flights.withFlight
 import io.github.adenkushnir.datebook.offline.GuessedTime
 import io.github.adenkushnir.datebook.offline.guessTitle
 import io.github.adenkushnir.datebook.places.FoundPlace
@@ -88,7 +89,8 @@ class TextPipeline(
     private val onSuggested: (suggestion: Suggestion, incoming: IncomingText) -> Unit = { _, _ -> },
     private val calendar: (fromMillis: Long, toMillis: Long) -> List<CalendarEvent> = { _, _ -> emptyList() },
     private val findPlace: (place: String) -> FoundPlace? = { null },
-    private val lookupFlight: (flight: String, date: String) -> FlightInfo? = { _, _ -> null },
+    private val lookupFlight: (flight: String, date: String, leg: String) -> FlightInfo? = { _, _, _ -> null },
+    private val onBoarding: (flight: String, date: String, time: String) -> Unit = { _, _, _ -> },
     private val onWithdrawn: (suggestionId: Long) -> Unit = {},
     private val guessTimes: (text: String, receivedAt: LocalDateTime, zone: String) -> List<GuessedTime> =
         { _, _, _ -> emptyList() },
@@ -98,6 +100,7 @@ class TextPipeline(
     private val ignored: suspend (sender: String, group: String, title: String, kind: String) -> Boolean =
         { _, _, _, _ -> false },
     private val onPackageMoved: (title: String, newDay: String, oldDay: String) -> Unit = { _, _, _ -> },
+    private val onPackageDay: (suggestionId: Long, known: Boolean) -> Unit = { _, _ -> },
 ) {
     private val health = Health(dao)
 
@@ -182,6 +185,12 @@ class TextPipeline(
             val (matched, changed) = matchChange(nameGroupBirthday(claudeEvent, incoming), upcoming)
             val event = withFlightTimes(matched)
 
+            // A boarding time (from a boarding pass or check-in email) is kept for the flight, even when its plan
+            // is already there
+            if (event.flight.isNotBlank() && event.boarding.isNotBlank()) {
+                onBoarding(event.flight, event.start.take(10), event.boarding)
+            }
+
             // Don't offer events that have already started
             if (hasStarted(event, now())) {
                 lines.add("already started, skipped: ${eventDetails(event)}")
@@ -196,8 +205,16 @@ class TextPipeline(
             } else if (changed == null && alreadyWaiting(event)) {
                 lines.add("already waiting, skipped: ${eventDetails(event)}")
                 continue
-            } else if (event.change == CHANGE_MOVED && changed?.begin == eventTimes(event).first) {
+            } else if (changed == null && flightPlanned(event)) {
+                lines.add("flight already planned, skipped: ${eventDetails(event)}")
+                continue
+            } else if (event.change == CHANGE_MOVED && changed?.begin == eventTimes(event).first &&
+                updatedNotes(changed.notes, event.bring, event.confirmation) == changed.notes) {
                 lines.add("already moved, skipped: ${eventDetails(event)}")
+                continue
+            } else if (event.change == CHANGE_DETAILS && changed != null &&
+                updatedNotes(changed.notes, event.bring, event.confirmation) == changed.notes) {
+                lines.add("nothing new, skipped: ${eventDetails(event)}")
                 continue
             }
             val placed = withFullAddress(event)
@@ -358,7 +375,7 @@ class TextPipeline(
         // Save and announce each event
         for (event in events) {
             // A package already on the list is updated instead (an email and a notification about the same one)
-            if (isPackage(event) && updatePackage(event)) {
+            if (isPackage(event) && updatePackage(event, incoming)) {
                 continue
             }
             // A change to a plan that's still waiting updates that plan instead of making a new one
@@ -367,7 +384,8 @@ class TextPipeline(
                 continue
             }
             val others = calendarAround(event).filter { it.eventId != event.calendarEventId }  // not the one it moves
-            val clashes = if (event.change == CHANGE_CANCELLED) emptyList() else clashesFor(event, others)
+            val clashes = if (event.change == CHANGE_CANCELLED || event.change == CHANGE_DETAILS) emptyList()
+                else clashesFor(event, others)  // a cancel or added notes doesn't change when it is
             val clash = clashText(clashes, event.phoneTimezone)
             val skip = !isShared(incoming.app) && ignored(incoming.sender, incoming.group, event.title, event.kind)
             val status = if (skip) Suggestion.STATUS_IGNORED else Suggestion.STATUS_WAITING  // a Deliberate rule
@@ -375,6 +393,11 @@ class TextPipeline(
                 message = messageOf(incoming))
             val id = dao.saveSuggestion(suggestion)
             closeLoosePlans(event, incoming)
+
+            // A package that only says it shipped has no arrival day yet
+            if (isPackage(event)) {
+                onPackageDay(id, !shippedOnly(event, incoming))
+            }
 
             // Show a prompt for it, except for shared things and plans a rule ignores
             if (announce && !skip) {
@@ -429,9 +452,9 @@ class TextPipeline(
     }
 
     // Handle a package Datebook may already know: the same tracking number, order link or title as a package from the
-    // last 30 days updates it (a new day moves it and tells you; anything missing is filled in), and a delivered
-    // package isn't added; returns true when nothing new should be saved
-    private suspend fun updatePackage(event: Event): Boolean {
+    // last 30 days updates it (a new arrival day moves it and tells you, but another "shipped" message doesn't; anything
+    // missing is filled in), and a delivered package isn't added; returns true when nothing new should be saved
+    private suspend fun updatePackage(event: Event, incoming: IncomingText): Boolean {
         val since = now() - PACKAGE_DAYS * DAY
         val known = dao.packagesNow().filter { it.createdAt >= since }.firstOrNull { samePackage(it, event) }
 
@@ -440,10 +463,16 @@ class TextPipeline(
             return event.packageStatus == PACKAGE_DELIVERED
         }
         val day = event.start.take(10)
-        val moved = event.packageStatus != PACKAGE_DELIVERED && day.isNotBlank() && day != known.start.take(10)
+        val moved = event.packageStatus != PACKAGE_DELIVERED && day.isNotBlank() && day != known.start.take(10) &&
+            !shippedOnly(event, incoming)
         val filled = known.copy(link = known.link.ifBlank { event.link },
             trackingNumber = known.trackingNumber.ifBlank { event.trackingNumber },
             packageCarrier = known.packageCarrier.takeIf { it.isNotBlank() && it != "other" } ?: event.packageCarrier)
+
+        // A message with a real arrival day (even the day it shipped, "arriving today") makes the day known
+        if (day.isNotBlank() && event.packageStatus != PACKAGE_DELIVERED && !shippedOnly(event, incoming)) {
+            onPackageDay(known.id, true)
+        }
 
         // A new arrival day moves the package and says so
         if (moved) {
@@ -549,6 +578,14 @@ class TextPipeline(
         }
     }
 
+    // Return true if a plan for the same flight on the same day exists already (waiting or added, from any text, email
+    // or Deliberate), so one flight never gets two plans
+    private suspend fun flightPlanned(event: Event): Boolean {
+        return event.flight.isNotBlank() && dao.flightSuggestions().any {
+            it.flight.equals(event.flight, ignoreCase = true) && it.start.take(10) == event.start.take(10)
+        }
+    }
+
     // Return true if a text should go to Claude: it passes the date check, or (outside group chats, which always need a
     // clear date) it sounds like a change and there are calendar events it could change
     private suspend fun worthAsking(incoming: IncomingText): Boolean {
@@ -564,20 +601,15 @@ class TextPipeline(
         return incoming.group.isBlank() && soundsLikeChange(incoming.text) && upcomingEvents(incoming).isNotEmpty()
     }
 
-    // Fill a flight plan in from live flight data: its title with the route, its departure and arrival in the
-    // departure airport's time (the delayed times when it's already delayed, else the scheduled ones), and the airport
-    // as its place; it stays as Claude wrote it without data
+    // Fill a flight plan in from live flight data (see withFlight), picking the leg that lands in the trip's city; it
+    // stays as Claude wrote it without data
     private suspend fun withFlightTimes(event: Event): Event {
         // Only flights are looked up
         if (event.flight.isBlank()) {
             return event
         }
-        val info = withContext(Dispatchers.IO) { lookupFlight(event.flight, event.start.take(10)) } ?: return event
-        val departs = info.departBest ?: info.departScheduled ?: return event  // no times to fill in
-        val zone = zoneOf(info.fromZone) ?: zoneOf(event.phoneTimezone) ?: ZoneId.systemDefault()
-        val end = (info.arriveBest ?: info.arriveScheduled)?.let { zonedText(it, zone) }.orEmpty()  // empty if unknown
-        return event.copy(title = flightTitle(info), start = zonedText(departs, zone), end = end, allDay = false,
-            timezone = zone.id, location = info.fromName.ifBlank { event.location })
+        val info = withContext(Dispatchers.IO) { lookupFlight(event.flight, event.start.take(10), event.trip) }
+        return withFlight(event, info)
     }
 
     // Swap a new plan's place, like "Luigi's", for its full address and coordinates, off the main thread; it stays as
@@ -622,11 +654,18 @@ class TextPipeline(
     private suspend fun updateWaiting(id: Long, event: Event, incoming: IncomingText): Long? {
         val plan = dao.suggestion(id) ?: return null  // already gone
 
-        // A cancelled plan stops waiting and its prompt goes away
+        // A cancelled plan stops waiting and its prompt goes away; one that only gains things to bring or a code keeps
+        // its time
         if (event.change == CHANGE_CANCELLED) {
             dao.setStatus(id, Suggestion.STATUS_IGNORED)
             onWithdrawn(id)
             return null
+        } else if (event.change == CHANGE_DETAILS) {
+            val added = plan.copy(bring = mergeBring(plan.bring, event.bring.split(",").map { it.trim() }
+                .filter { it.isNotBlank() }), confirmation = event.confirmation.ifBlank { plan.confirmation })
+            dao.updateSuggestion(added)
+            onSuggested(added, incoming)  // replaces its prompt
+            return id
         }
         val clash = clashText(clashesFor(event, calendarAround(event)), event.phoneTimezone)
         val moved = plan.copy(start = event.start, end = event.end, allDay = event.allDay, timezone = event.timezone,
@@ -680,8 +719,9 @@ fun matchChange(event: Event, upcoming: List<CalendarEvent>): Pair<Event, Calend
     val matched = event.copy(title = changed.title.ifBlank { event.title }, calendarEventId = changed.eventId,
         allDay = changed.allDay, timezone = "")
 
-    // A cancellation keeps the calendar event's own time; a move keeps its length when no end was given
-    if (matched.change == CHANGE_CANCELLED) {
+    // A cancellation (or added details) keeps the calendar event's own time; a move keeps its length when no end was
+    // given
+    if (matched.change == CHANGE_CANCELLED || matched.change == CHANGE_DETAILS) {
         return Pair(matched.copy(start = localText(changed.begin, changed.allDay, zone),
             end = localText(changed.end, changed.allDay, zone)), changed)
     } else if (matched.end.isBlank() && !changed.allDay) {
@@ -697,6 +737,12 @@ private fun localText(millis: Long, allDay: Boolean, zone: ZoneId): String {
     val instant = Instant.ofEpochMilli(millis)
     return if (allDay) instant.atZone(ZoneOffset.UTC).toLocalDate().toString()
     else LocalDateTime.ofInstant(instant, zone).format(LOCAL_MINUTES)
+}
+
+// Return true if a package message only says it shipped, with no arrival day: it's "shipped" and dated the day the
+// message came (a "shipped" email with just a tracking link)
+fun shippedOnly(event: Event, incoming: IncomingText): Boolean {
+    return event.packageStatus == PACKAGE_SHIPPED && event.start.take(10) == incoming.receivedAt.toLocalDate().toString()
 }
 
 // Return true if a known package and a new message are about the same package: the same tracking number, the same

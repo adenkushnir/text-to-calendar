@@ -47,9 +47,12 @@ Rules:
 - Flights: when the text gives a flight number ("UA 1234", "United 1234"), set flight to the airline's two-letter
   code and the number with no space, like UA1234, and title the event like "Flight UA1234". If the text gives no
   time, make it an all-day event on the day it names; the app fills in the times. Otherwise leave flight empty.
+- boarding: for a flight, the boarding time the text gives (a boarding pass or check-in email saying "Boarding
+  3:38 PM" or "Boarding begins 15:38"), as HH:MM in 24-hour time in the departure airport's time. Otherwise empty.
 - Packages: when the message says a package or order shipped, is on its way, is arriving, is out for delivery or was
   delivered (from a carrier, a store, Amazon, the Shop app or a person), add an all-day event on the expected
-  delivery day (today when it's out for delivery or delivered), titled with what's coming and where from, like
+  delivery day (today when it's out for delivery or delivered; when it shipped but the message gives no delivery day,
+  use the received day with package_status shipped, never a guessed day), titled with what's coming and where from, like
   "Cleats from Amazon" or "Order from Allbirds" ("UPS delivery" when nothing else is known). Set package_carrier to
   ups, fedex, usps, amazon or dhl, or other when only the store is known; tracking_number when the message gives one;
   package_status to shipped, arriving, out_for_delivery or delivered; and link to its track or order page when the

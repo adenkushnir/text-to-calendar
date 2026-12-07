@@ -84,7 +84,7 @@ class TextPipelineTest {
             onSuggested = { suggestion, text -> prompts.add(Pair(suggestion.title, text.text)) },
             calendar = { from, to -> onCalendar.filter { it.begin < to && from < it.end } },
             findPlace = { places[it] },
-            lookupFlight = { flight, date -> flights["$flight|$date"] },
+            lookupFlight = { flight, date, _ -> flights["$flight|$date"] },
             onWithdrawn = { withdrawn.add(it) },
             guessTimes = { _, _, _ -> guesses },
             onAlert = { kind, showing -> alerts.add("$kind ${if (showing) "shown" else "cleared"}") },
@@ -543,6 +543,24 @@ class TextPipelineTest {
         assertEquals(null, pipeline(listOf(cancelled), onCalendar = listOf(practice)).receive(group))
     }
 
+    // A text that only adds something to bring becomes an update at the event's own time; one the notes already have
+    // is skipped
+    @Test
+    fun addedDetails() = runTest {
+        val zone = ZoneId.of(newYork)
+        val dinner = CalendarEvent(7, 1, "Dinner", toMillis("2026-11-13T19:00", zone),
+            toMillis("2026-11-13T21:00", zone), false, notes = "Birthday dinner")
+        val details = Event("Dinner", "2026-11-14T12:00", change = CHANGE_DETAILS, calendarRef = 1, bring = "$20")
+        val text = incoming.copy(text = "bring $20 for the bill")
+        val outcome = pipeline(listOf(details), onCalendar = listOf(dinner)).handle(text)
+        val saved = dao.suggestion(outcome.suggestionIds.single())!!
+        assertEquals(CHANGE_DETAILS, saved.change)
+        assertEquals("2026-11-13T19:00", saved.start)
+        assertEquals("$20", saved.bring)
+        val had = dinner.copy(notes = "Birthday dinner\nBring: $20")
+        assertEquals(0, pipeline(listOf(details), onCalendar = listOf(had)).handle(text).suggestionIds.size)
+    }
+
     // A move takes the calendar's title, keeps the event's length, and doesn't clash with the event it moves; a move
     // to the time the calendar already has is skipped
     @Test
@@ -588,7 +606,8 @@ class TextPipelineTest {
     }
 
     // A flight plan is filled in from the flight data: route title, times (delayed ones when it's late) in the
-    // departure airport's zone, and the airport as its place; flights the data doesn't know stay as Claude wrote them
+    // departure airport's zone, and the airport as its place; a second plan for the same flight that day is skipped;
+    // flights the data doesn't know stay as Claude wrote them
     @Test
     fun flightFilledIn() = runTest {
         val info = FlightInfo("UA1234", "Expected", "EWR", "Newark", "Newark Liberty International",
@@ -605,6 +624,9 @@ class TextPipelineTest {
         assertEquals("Newark Liberty International", saved.location)
         val delayed = info.copy(departBest = Instant.parse("2037-11-14T00:30:00Z"),
             arriveBest = Instant.parse("2037-11-14T06:40:00Z"))
+        val again = pipeline(listOf(flight), flights = mapOf("UA1234|2037-11-13" to delayed)).handle(incoming)
+        assertTrue(again.suggestionIds.isEmpty())  // the same flight on the same day gets one plan, not two
+        dao.deleteSuggestion(saved.id)
         val late = pipeline(listOf(flight), flights = mapOf("UA1234|2037-11-13" to delayed)).handle(incoming)
         val lateSaved = dao.suggestion(late.suggestionIds.single())!!
         assertEquals("2037-11-13T19:30", lateSaved.start)  // the delayed time, not 6:45 PM

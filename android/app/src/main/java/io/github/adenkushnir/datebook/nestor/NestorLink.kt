@@ -21,6 +21,9 @@ import io.github.adenkushnir.datebook.data.FollowUp
 import io.github.adenkushnir.datebook.data.KIND_ASSIGNMENT
 import io.github.adenkushnir.datebook.data.KIND_DUE
 import io.github.adenkushnir.datebook.data.KIND_REMINDER
+import io.github.adenkushnir.datebook.data.newTodo
+import io.github.adenkushnir.datebook.data.setTodoDone
+import io.github.adenkushnir.datebook.data.todosToShow
 import io.github.adenkushnir.datebook.data.Suggestion
 import io.github.adenkushnir.datebook.data.finishFollowUp
 import io.github.adenkushnir.datebook.data.nextRepeat
@@ -29,15 +32,19 @@ import io.github.adenkushnir.datebook.fencing.FencingSettings
 import io.github.adenkushnir.datebook.fencing.fencingTiles
 import io.github.adenkushnir.datebook.followups.FOLLOW_UP_IDS
 import io.github.adenkushnir.datebook.followups.bookNextFollowUp
+import io.github.adenkushnir.datebook.deliberate.ACT_NEW_PLAN
+import io.github.adenkushnir.datebook.deliberate.Change
+import io.github.adenkushnir.datebook.deliberate.DeliberateRunner
+import io.github.adenkushnir.datebook.journeys.JourneyStore
 import io.github.adenkushnir.datebook.leaveby.LeaveByStore
+import io.github.adenkushnir.datebook.leaveby.NETWORK_NONE
 import io.github.adenkushnir.datebook.leaveby.eventKey
-import io.github.adenkushnir.datebook.leaveby.leaveTime
-import io.github.adenkushnir.datebook.leaveby.tripText
+import io.github.adenkushnir.datebook.leaveby.flightFor
+import io.github.adenkushnir.datebook.leaveby.leavePlan
 import io.github.adenkushnir.datebook.lists.PackageStore
 import io.github.adenkushnir.datebook.lists.tripsOf
 import io.github.adenkushnir.datebook.pipeline.ApiKeyStore
 import io.github.adenkushnir.datebook.prompts.ignoreSuggestion
-import io.github.adenkushnir.datebook.trains.TrainStore
 import io.github.adenkushnir.datebook.widgets.updateWidgets
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -340,14 +347,15 @@ object NestorLink {
         val dao = graph.dao
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        val received = PackageStore(context).received()
+        val packageStore = PackageStore(context)
+        val received = packageStore.received()
         val (from, to) = snapshotWindow(now, zone)
         val switchedOff = graph.calendarSwitches.switchedOff()
         val names = runCatching { phoneCalendars(context).associate { it.id to it.name } }.getOrDefault(emptyMap())
         val events = runCatching { calendarEvents(context, from, to, switchedOff) }.getOrDefault(emptyList())
         val rules = graph.deliberateDao.rules()
         val leaveBy = LeaveByStore(context)
-        val trainPicks = TrainStore(context)
+        val journeys = JourneyStore(context)
         val fencing = FencingSettings(context)
         val stations = graph.trainSettings.stations().associate { it.code to it.name }
         val trip = graph.trainSettings.trip()?.let {
@@ -357,23 +365,24 @@ object NestorLink {
         return SnapshotParts(
             waiting = dao.suggestionsWithStatus(Suggestion.STATUS_WAITING),
             packages = dao.packagesNow().filter { it.id !in received },
+            noDay = packageStore.noDay(),
             bills = dao.openFollowUps(KIND_DUE),
             assignments = dao.openFollowUps(KIND_ASSIGNMENT),
             trips = tripsOf(dao.allSuggestions().filter { it.trip.isNotBlank() && it.status != "ignored" },
                 LocalDate.now(zone)),
             notes = dao.allOpenFollowUps().filter { it.kind == "note" },
             reminders = dao.openFollowUps(KIND_REMINDER),
+            todos = todosToShow(dao.todos(), LocalDate.now(zone)),
             trip = trip,
             fencing = if (fencing.isOn()) fencingTiles(fencing.tournaments(), now, zone) else emptyList(),
             events = events.map { event ->
                 val key = eventKey(event.title, event.begin)
                 val effects = effectsFor(rules, event.title, event.location)
-                val minutes = effects.minutes ?: leaveBy.minutes(key)
-                val mode = leaveBy.mode(key) ?: effects.mode ?: graph.travelSettings.mode()
-                val planned = leaveBy.bookedFor(key) != null && minutes != null
-                SnapshotEvent(event, names[event.calendarId].orEmpty(),
-                    if (planned) PlannedLeave(leaveTime(event.begin, minutes!!, effects.earlyMinutes),
-                        tripText(minutes, mode)) else null, if (planned) trainPicks.pick(key) else null)
+                val booked = leaveBy.bookedFor(key) != null
+                val plan = if (booked) leavePlan(context, event, effects, NETWORK_NONE) else null
+                SnapshotEvent(event, names[event.calendarId].orEmpty(), plan?.let { PlannedLeave(it.leaveAt,
+                    it.travel, it.early) }, plan?.train, flightFor(context, event.title, event.begin).second,
+                    journeys.journey(key)?.first)
             },
         )
     }
@@ -396,7 +405,7 @@ object NestorLink {
             for (action in actions) {
                 scope.launch {
                     runCatching {
-                        perform(context, action.path("action").asText(""), action.path("item").asLong(0),
+                        perform(context, action.path("action").asText(""), action.path("item").asText(""),
                             action.path("text").asText(""))
                     }.onFailure { Log.w(TAG, "nestor: action failed: ${it.message}") }
                 }
@@ -488,6 +497,15 @@ object NestorLink {
         restart(context)
     }
 
+    // Show a plan's card on the wall at home (Show on wall on its card); null when it went up, else why it didn't
+    // (Nestor has to be found on this Wi-Fi, and paired)
+    suspend fun showOnWall(context: Context, title: String, start: String, place: String): String? {
+        val address = state.value.address ?: return "Nestor isn't found on this Wi-Fi"
+        val token = NestorSettings(context).token() ?: return "Pair Datebook with Nestor first (Settings → Nestor)"
+        val body = MAPPER.writeValueAsString(mapOf("title" to title, "start" to start, "place" to place))
+        return if (call(address, "POST", "/wall/plan-card", token, body) != null) null else "Nestor didn't answer"
+    }
+
     // Pass a Datebook alert to Nestor to speak, when Nestor is found, paired and on (nothing is queued away from home)
     fun alert(context: Context, channel: String, id: Int, text: String) {
         val address = state.value.address ?: return
@@ -505,28 +523,94 @@ object NestorLink {
     }
 }
 
-// Carry out one action from Nestor: add (show the Add to calendar? prompt again), ignore, done (a bill, assignment or
-// reminder) or new_plan (read like something typed, with prompts for its plans)
-suspend fun perform(context: Context, action: String, item: Long, text: String) {
+// Make John's journey a plan, from {"title", "start" (YYYY-MM-DDTHH:MM), "place", "mode"}: saved straight to the
+// calendar like a confirmed Deliberate plan (nothing happens when the details can't be read)
+private suspend fun addJourney(context: Context, text: String) {
+    val fields = runCatching { MAPPER.readTree(text) }.getOrNull() ?: return
+    val start = fields.path("start").asText("")
+
+    // A plan needs a title and a day
+    if (fields.path("title").asText("").isBlank() || start.length < 10) {
+        return
+    }
+    val change = Change(ACT_NEW_PLAN, title = fields.path("title").asText(""), date = start.take(10),
+        time = start.drop(11).take(5), place = fields.path("place").asText(""),
+        travel = fields.path("mode").asText("").uppercase())
+    DeliberateRunner(context).apply(listOf(change))
+}
+
+// Carry out one action from Nestor: add (show the Add to calendar? prompt again), ignore, done or undone (cross a bill,
+// assignment, package, reminder or to-do off, or bring it back; item is "bills:12", or a plain id from an older
+// Nestor), todo (add a to-do from {"title", "day"}), new_plan (read like something typed, with prompts for its
+// plans) or add_journey (John's journey, which you said to make a plan: saved straight to your calendar with its
+// travel mode)
+suspend fun perform(context: Context, action: String, itemText: String, text: String) {
     val graph = AppGraph.get(context)
+    val item = itemText.substringAfter(":").toLongOrNull() ?: 0L
+    val kind = if (":" in itemText) itemText.substringBefore(":") else ""
 
     // Each action has its own way
     when (action) {
         "add" -> graph.dao.suggestion(item)?.takeIf { it.status == Suggestion.STATUS_WAITING }
             ?.let { graph.notifier.show(it, it.message.ifBlank { it.title }) }
         "ignore" -> ignoreSuggestion(context, item)
-        "done" -> markDone(context, item)
+        "done" -> markDone(context, kind, item, true)
+        "undone" -> markDone(context, kind, item, false)
+        "todo" -> addTodo(context, text)
         "new_plan" -> if (text.isNotBlank()) graph.pipeline.typed(text, announce = true)
+        "add_journey" -> addJourney(context, text)
         else -> Log.w(TAG, "nestor: unknown action $action")
     }
 }
 
-// Mark a follow-up done from Nestor: a bill or assignment as paid or handed in (a repeating bill comes back), a
-// one-off reminder as done, and a repeating reminder moved on to its next time
-private suspend fun markDone(context: Context, id: Long) {
+// Add a to-do from Nestor ({"title", "day"}), nudged on its day when it has one
+private suspend fun addTodo(context: Context, text: String) {
+    val fields = runCatching { MAPPER.readTree(text) }.getOrNull() ?: return
+    val title = fields.path("title").asText("")
+
+    // Only a to-do with words
+    if (title.isBlank()) {
+        return
+    }
+    AppGraph.get(context).dao.saveFollowUp(newTodo(title, fields.path("day").asText(""), System.currentTimeMillis(),
+        ZoneId.systemDefault()))
+    bookNextFollowUp(context)
+    updateWidgets(context)
+}
+
+// Cross a thing off from Nestor (done) or bring it back: a package as received, a to-do struck through for the day,
+// a bill or assignment as paid or handed in (a repeating bill comes back), a one-off reminder as done, and a repeating
+// reminder moved on to its next time; bringing back reopens it
+private suspend fun markDone(context: Context, kind: String, id: Long, done: Boolean) {
     val dao = AppGraph.get(context).dao
+
+    // Packages and to-dos have their own way; the rest are follow-ups
+    if (kind == "packages") {
+        // Received, or back on the list
+        if (done) {
+            PackageStore(context).markReceived(id)
+        } else {
+            PackageStore(context).unmarkReceived(id)
+        }
+        return
+    } else if (kind == "todos") {
+        setTodoDone(dao, id, done)
+        updateWidgets(context)
+        return
+    }
     val item = dao.followUp(id) ?: return
     val zone = ZoneId.systemDefault()
+
+    // Bringing back reopens it
+    if (!done) {
+        // Only one that was done
+        if (item.status == FollowUp.DONE) {
+            dao.updateFollowUp(item.copy(status = FollowUp.OPEN))
+        }
+        bookNextFollowUp(context)
+        updateWidgets(context)
+        return
+    }
 
     // Repeating reminders move on; everything else is done
     if (item.kind == KIND_REMINDER && item.repeat.isNotBlank()) {
