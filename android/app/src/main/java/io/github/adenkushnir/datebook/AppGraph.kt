@@ -60,6 +60,7 @@ class AppGraph private constructor(context: Context) {
     val summarySettings = SummarySettings(context)
     val travelSettings = TravelSettings(context)
     val flightsKeyStore = ApiKeyStore(context, "flights")
+    val gitHubKeyStore = ApiKeyStore(context, "github")  // files Deliberate's requests as issues
     val flightStore = FlightStore(context)
     val njtUserStore = ApiKeyStore(context, "njt-user")
     val njtPasswordStore = ApiKeyStore(context, "njt-password")

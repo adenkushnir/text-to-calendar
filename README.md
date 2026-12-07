@@ -76,6 +76,10 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
   flight up live (asking which leg when the number flies more than one) and shows a flight card to confirm; "I'm
   driving" or "be there early" works for any one plan. It can change events already on your calendar (title, day
   and time, place, notes), updating the one you mean instead of adding a second; every change can be undone.
+  When it can't do something, it offers to ask for it: a **request**, filed (once you confirm its exact words) as a
+  GitHub issue on this repo, labelled `deliberate`. Requests are a summary only, with links, email addresses and long
+  numbers taken out, since issues are public. The Requests part of the tab lists them as Open or Built. Filing needs
+  a GitHub token (Settings → Claude & API key): fine-grained, this repo only, Issues set to Read and write.
 - **Canvas** (Settings → School): your Canvas Calendar Feed link brings assignments, quizzes and exams into Due soon,
   with a notification when one moves or is removed, and offers class events like plans from texts.
 - **Fencing** (Settings → Fencing, off to start): men's foil tournaments to follow and watch, found by Claude's web
