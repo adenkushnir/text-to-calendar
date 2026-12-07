@@ -317,11 +317,23 @@ class DeliberateReader(private val context: Context) {
             val store = PackageStore(context)
             val received = store.received()
             val noDay = store.noDay()
+            val today = LocalDate.now(zone).toString()
             graph.dao.packagesNow().filter { it.id !in received && hasWords(words, it.title, it.trackingNumber) }
                 .forEach { lines.add("id ${it.id} · package · ${planSummary(it)} · ${it.packageCarrier} " +
-                    it.trackingNumber + if (it.id in noDay) " · shipped that day, arrival day not known yet" else "") }
+                    it.trackingNumber + packageNote(it.id in noDay, it.start.take(10) < today)) }
         }
         return if (lines.isEmpty()) "Nothing found." else lines.joinToString("\n")
+    }
+
+    // What to tell Claude about a package's day: it's when it shipped (no arrival day yet), or it has passed without
+    // the package being marked received
+    private fun packageNote(noDay: Boolean, late: Boolean): String {
+        // Shipped-only first, since its day isn't an arrival day at all
+        return when {
+            noDay -> " · shipped that day, arrival day not known yet"
+            late -> " · was expected that day, not marked received yet"
+            else -> ""
+        }
     }
 
     // The settings, rules, habits and pauses
