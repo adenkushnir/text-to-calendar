@@ -38,6 +38,7 @@ const val ACT_SETTING = "set_setting"
 const val ACT_SET_LINK = "set_link"
 const val ACT_SET_PLAN_TRAVEL = "set_plan_travel"
 const val ACT_EDIT_EVENT = "edit_event"
+const val ACT_SET_TRIP = "set_trip"
 const val TARGET_PLAN = "plan"
 const val TARGET_ITEM = "item"
 const val TARGET_EVENT = "event"
@@ -53,7 +54,7 @@ const val SET_KEEP_TEXTS = "keep_texts"
 val ACTIONS = listOf(ACT_NEW_PLAN, ACT_EDIT_WAITING, ACT_ADD_WAITING, ACT_IGNORE_WAITING, ACT_MOVE_EVENT,
     ACT_CANCEL_EVENT, ACT_ADD_BILL, ACT_ADD_ASSIGNMENT, ACT_ADD_REMINDER, ACT_ADD_NOTE, ACT_ADD_PACKAGE, ACT_EDIT_ITEM,
     ACT_MARK_DONE, ACT_DELETE_ITEM, ACT_PACKAGE_RECEIVED, ACT_ADD_RULE, ACT_TURN_RULE, ACT_DELETE_RULE, ACT_PAUSE,
-    ACT_SETTING, ACT_SET_LINK, ACT_SET_PLAN_TRAVEL, ACT_EDIT_EVENT)
+    ACT_SETTING, ACT_SET_LINK, ACT_SET_PLAN_TRAVEL, ACT_EDIT_EVENT, ACT_SET_TRIP)
 val SETTINGS = listOf(SET_SUMMARY_TIME, SET_SUMMARY_ON, SET_HOME, SET_TRAVEL_MODE, SET_FLIP_TRIP, SET_KEEP_TEXTS)
 private val TODAY = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy, h:mm a", Locale.US)
 private val STRING = mapOf("type" to "string")
@@ -93,7 +94,7 @@ private val CHANGE = objectOf(mapOf(
     "value" to text("For rules: minutes for travel_minutes, arrive_early and alert_earlier; DRIVE, TRANSIT, WALK " +
         "or BICYCLE for travel_mode; things to bring; minutes before or \"evening\" for remind_before; the plan kind " +
         "(event, due, assignment, reminder, loose) or empty for ignore; the habit in words. For turn_rule: on or " +
-        "off. For set_setting: the new value"),
+        "off. For set_setting: the new value. For set_trip: off takes the plan out of Trips, on puts it back"),
     "pause" to mapOf("type" to "string", "enum" to PAUSE_KINDS),
     "until" to text("For pause: YYYY-MM-DDTHH:MM, when the pause ends"),
     "setting" to mapOf("type" to "string", "enum" to SETTINGS),
@@ -177,6 +178,9 @@ evening heads-ups and a Friday week ahead. Today is ${now.format(TODAY)} (${now.
 How to work:
 - Look things up with the find tools before answering or changing anything. Never guess an id.
 - Answer in a few short plain sentences, no markdown. Quote a message's text when asked what someone said.
+- Check, don't claim: only say what Datebook does or shows (on a plan's card, a list, the wall) when a tool's result
+  says so. Never say it "always" or "never" does something from what you think it should do. When you can't see it,
+  say "I can't see that" and believe what the user says they see on screen. Don't argue with them about it.
 - To change anything, call propose_changes once with every change. Nothing changes until the user confirms, so
   never say a change is done before its result says so. Every confirmed change can be undone.
 - Once the user confirms, Datebook writes to their calendar itself and opens the event in their calendar app:
@@ -212,6 +216,12 @@ How to work:
   new_plan, or use set_plan_travel for a plan or calendar event that exists. "I'm taking the bus" (on campus) is
   travel BUS; "I'm taking an Uber, remind me to order it 10 minutes before" is travel UBER with order 10.
   Use rules only when the user means every plan like it.
+- Travel TRANSIT goes by train first (NJ Transit, subway, PATH, with Rutgers buses to the station when they help);
+  it takes a public bus (like Suburban Transit) only when no train goes there.
+- Trips: a plan whose way there you plan (new_plan or set_plan_travel with travel or a station, or a flight)
+  joins the Lists tab's Trips by itself, named after its town, with the bookings there. "That's not a trip" or
+  "take X out of Trips" is set_trip with value off on that plan (find it with find_plans); "put it back in Trips"
+  is set_trip with value on.
 - For anything outside Datebook's data (any fencing tournament, past or future, its results or stream, a venue,
   opening hours, news), search the web with web_search and read pages with web_fetch. Give the useful link in
   your answer.

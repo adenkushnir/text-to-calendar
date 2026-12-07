@@ -17,10 +17,11 @@ private const val ROUTES_URL = "https://routes.googleapis.com/directions/v2:comp
 private const val ROUTE_FIELDS = "routes.duration"
 private const val LOCATION_WAIT_SECONDS = 15L
 private val MAPPER = ObjectMapper()
+const val RAIL_ONLY = "RAIL"  // Google's trains, subway, PATH and light rail, which Transit plans by first
 
 // The route request: from your location (or home when it isn't known) to the place (or the exact spot when given, like
-// a station), by the mode; driving uses live traffic and transit aims to arrive on time; null when there is nowhere to
-// start from
+// a station), by the mode; driving uses live traffic and transit aims to arrive on time (Transit by train only, see
+// trainsFirst; the campus Bus mode allows buses); null when there is nowhere to start from
 fun routeBody(from: Pair<Double, Double>?, home: String, to: String, mode: String, arriveAt: Instant,
     toSpot: Pair<Double, Double>? = null): Map<String, Any>? {
     // Pick where the trip starts
@@ -39,8 +40,23 @@ fun routeBody(from: Pair<Double, Double>?, home: String, to: String, mode: Strin
         body["routingPreference"] = "TRAFFIC_AWARE"
     } else if (googleMode(mode) == TRAVEL_TRANSIT) {
         body["arrivalTime"] = arriveAt.toString()
+
+        // Transit goes by train (NJ Transit, subway, PATH), never a Suburban Transit or other public bus, when it can
+        if (trainsFirst(mode)) {
+            body["transitPreferences"] = mapOf("allowedTravelModes" to listOf(RAIL_ONLY))
+        }
     }
     return body
+}
+
+// Return true if a mode plans by train first: Transit does, falling back to buses only when no train route is found
+fun trainsFirst(mode: String): Boolean {
+    return travelMode(mode).id == TRAVEL_TRANSIT
+}
+
+// The same route request with any bus or train allowed, for a second try when no train route is found
+fun anyVehicle(body: Map<String, Any>): Map<String, Any> {
+    return body - "transitPreferences"
 }
 
 // Read the trip's length in whole minutes (rounded up) from Google's reply, or null when there is no route
@@ -70,6 +86,8 @@ fun travelMinutes(context: Context, key: String?, home: String, place: String, m
     // Any network or reply problem means no travel time
     return try {
         parseMinutes(postJson(context, ROUTES_URL, key, ROUTE_FIELDS, body))
+            ?: if (trainsFirst(mode)) parseMinutes(postJson(context, ROUTES_URL, key, ROUTE_FIELDS, anyVehicle(body)))
+                else null  // no train goes there: any bus or train
     } catch (error: Exception) {  // no internet, a rejected key, or an unreadable reply
         Log.w("Datebook", "travel time failed: ${error.message}")
         null

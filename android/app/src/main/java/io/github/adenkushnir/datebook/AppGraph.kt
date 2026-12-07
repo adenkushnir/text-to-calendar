@@ -30,6 +30,7 @@ import io.github.adenkushnir.datebook.pipeline.TextPipeline
 import io.github.adenkushnir.datebook.pipeline.extractEvents
 import io.github.adenkushnir.datebook.pipeline.makeClient
 import io.github.adenkushnir.datebook.places.TravelSettings
+import io.github.adenkushnir.datebook.lists.PackageStore
 import io.github.adenkushnir.datebook.lists.showPackageMoved
 import io.github.adenkushnir.datebook.places.findPlace
 import io.github.adenkushnir.datebook.prompts.SuggestionNotifier
@@ -90,6 +91,7 @@ class AppGraph private constructor(context: Context) {
         onBoarding = { flight, date, time -> flightStore.setBoarding(flight, date, time, BOARDING_FROM_TEXT) },
         onWithdrawn = { notifier.cancel(it) },
         onPackageMoved = { title, newDay, oldDay -> showPackageMoved(context, title, newDay, oldDay) },
+        onPackageDay = { id, known -> PackageStore(context).setDayKnown(id, known) },  // "shipped" has no day yet
         guessTimes = { text, receivedAt, zone -> offlineDates.find(text, receivedAt, ZoneId.of(zone)) },
         onFollowUpsSaved = { CoroutineScope(Dispatchers.IO).launch { bookNextFollowUp(context) } },
         // Show a problem's quiet alert when it reaches its limit, and clear it once it's fixed

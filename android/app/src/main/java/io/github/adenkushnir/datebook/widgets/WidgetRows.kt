@@ -66,15 +66,17 @@ private fun chipFor(date: String, today: LocalDate, fallback: String): String {
 
 // The widget's rows from the packages on the way (not yet received), the open bills and the open assignments
 fun glanceRows(packages: List<Suggestion>, bills: List<FollowUp>, assignments: List<FollowUp>,
-    today: LocalDate): List<GlanceRow> {
+    today: LocalDate, noDay: Set<Long> = emptySet()): List<GlanceRow> {
     val rows = mutableListOf<GlanceRow>()
     val soonest = packages.sortedBy { it.start.ifBlank { "9999" } }.firstOrNull()
 
     // Packages: how many, and when the soonest one arrives
     if (soonest != null) {
         val count = if (packages.size == 1) "1 package on the way" else "${packages.size} packages on the way"
-        val arrives = arrivalText(soonest).replaceFirstChar { it.lowercase() }  // "arrives Mon Nov 16"
-        rows.add(GlanceRow(LIST_PACKAGES, count, "${soonest.title} · $arrives", chipFor(soonest.start, today, "Soon")))
+        val known = soonest.id !in noDay  // false when it only said it shipped
+        val arrives = arrivalText(soonest, known).replaceFirstChar { it.lowercase() }  // "arrives Mon Nov 16"
+        rows.add(GlanceRow(LIST_PACKAGES, count, "${soonest.title} · $arrives",
+            if (known) chipFor(soonest.start, today, "Soon") else "Soon"))
     }
     val bill = bills.minByOrNull { it.date.ifBlank { "9999" } }
 

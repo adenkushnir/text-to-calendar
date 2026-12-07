@@ -100,6 +100,7 @@ class TextPipeline(
     private val ignored: suspend (sender: String, group: String, title: String, kind: String) -> Boolean =
         { _, _, _, _ -> false },
     private val onPackageMoved: (title: String, newDay: String, oldDay: String) -> Unit = { _, _, _ -> },
+    private val onPackageDay: (suggestionId: Long, known: Boolean) -> Unit = { _, _ -> },
 ) {
     private val health = Health(dao)
 
@@ -374,7 +375,7 @@ class TextPipeline(
         // Save and announce each event
         for (event in events) {
             // A package already on the list is updated instead (an email and a notification about the same one)
-            if (isPackage(event) && updatePackage(event)) {
+            if (isPackage(event) && updatePackage(event, incoming)) {
                 continue
             }
             // A change to a plan that's still waiting updates that plan instead of making a new one
@@ -392,6 +393,11 @@ class TextPipeline(
                 message = messageOf(incoming))
             val id = dao.saveSuggestion(suggestion)
             closeLoosePlans(event, incoming)
+
+            // A package that only says it shipped has no arrival day yet
+            if (isPackage(event)) {
+                onPackageDay(id, !shippedOnly(event, incoming))
+            }
 
             // Show a prompt for it, except for shared things and plans a rule ignores
             if (announce && !skip) {
@@ -446,9 +452,9 @@ class TextPipeline(
     }
 
     // Handle a package Datebook may already know: the same tracking number, order link or title as a package from the
-    // last 30 days updates it (a new day moves it and tells you; anything missing is filled in), and a delivered
-    // package isn't added; returns true when nothing new should be saved
-    private suspend fun updatePackage(event: Event): Boolean {
+    // last 30 days updates it (a new arrival day moves it and tells you, but another "shipped" message doesn't; anything
+    // missing is filled in), and a delivered package isn't added; returns true when nothing new should be saved
+    private suspend fun updatePackage(event: Event, incoming: IncomingText): Boolean {
         val since = now() - PACKAGE_DAYS * DAY
         val known = dao.packagesNow().filter { it.createdAt >= since }.firstOrNull { samePackage(it, event) }
 
@@ -457,10 +463,16 @@ class TextPipeline(
             return event.packageStatus == PACKAGE_DELIVERED
         }
         val day = event.start.take(10)
-        val moved = event.packageStatus != PACKAGE_DELIVERED && day.isNotBlank() && day != known.start.take(10)
+        val moved = event.packageStatus != PACKAGE_DELIVERED && day.isNotBlank() && day != known.start.take(10) &&
+            !shippedOnly(event, incoming)
         val filled = known.copy(link = known.link.ifBlank { event.link },
             trackingNumber = known.trackingNumber.ifBlank { event.trackingNumber },
             packageCarrier = known.packageCarrier.takeIf { it.isNotBlank() && it != "other" } ?: event.packageCarrier)
+
+        // A message with a real arrival day (even the day it shipped, "arriving today") makes the day known
+        if (day.isNotBlank() && event.packageStatus != PACKAGE_DELIVERED && !shippedOnly(event, incoming)) {
+            onPackageDay(known.id, true)
+        }
 
         // A new arrival day moves the package and says so
         if (moved) {
@@ -725,6 +737,12 @@ private fun localText(millis: Long, allDay: Boolean, zone: ZoneId): String {
     val instant = Instant.ofEpochMilli(millis)
     return if (allDay) instant.atZone(ZoneOffset.UTC).toLocalDate().toString()
     else LocalDateTime.ofInstant(instant, zone).format(LOCAL_MINUTES)
+}
+
+// Return true if a package message only says it shipped, with no arrival day: it's "shipped" and dated the day the
+// message came (a "shipped" email with just a tracking link)
+fun shippedOnly(event: Event, incoming: IncomingText): Boolean {
+    return event.packageStatus == PACKAGE_SHIPPED && event.start.take(10) == incoming.receivedAt.toLocalDate().toString()
 }
 
 // Return true if a known package and a new message are about the same package: the same tracking number, the same

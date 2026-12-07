@@ -218,6 +218,11 @@ class DeliberateReader(private val context: Context) {
         if (plan.flight.isNotBlank()) {
             parts.add("flight ${plan.flight}")
         }
+
+        // Say which trip it's in, on the Lists tab's Trips
+        if (plan.trip.isNotBlank()) {
+            parts.add("in Trips: ${plan.trip}")
+        }
         parts.add(ownTravel(plan.title, eventTimes(plan.toEvent()).first))
 
         if (plan.link.isNotBlank()) {
@@ -307,10 +312,12 @@ class DeliberateReader(private val context: Context) {
 
         // Packages are plans with a tracking number that haven't been marked received
         if (kind == "packages" || kind == "all") {
-            val received = PackageStore(context).received()
+            val store = PackageStore(context)
+            val received = store.received()
+            val noDay = store.noDay()
             graph.dao.packagesNow().filter { it.id !in received && hasWords(words, it.title, it.trackingNumber) }
                 .forEach { lines.add("id ${it.id} · package · ${planSummary(it)} · ${it.packageCarrier} " +
-                    it.trackingNumber) }
+                    it.trackingNumber + if (it.id in noDay) " · shipped that day, arrival day not known yet" else "") }
         }
         return if (lines.isEmpty()) "Nothing found." else lines.joinToString("\n")
     }

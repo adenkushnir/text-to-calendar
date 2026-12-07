@@ -141,6 +141,8 @@ fun problemWith(change: Change): String? {
             change.link.isNotBlank() && !change.link.startsWith("http") -> "set_link needs a web link"
             else -> null
         }
+        ACT_SET_TRIP -> if (change.id <= 0 || change.value !in setOf("on", "off"))
+            "set_trip needs a plan's id and value on or off" else null
         else -> "unknown action ${change.action}"
     }
 }

@@ -48,6 +48,7 @@ data class SnapshotEvent(val event: CalendarEvent, val calendar: String, val lea
 data class SnapshotParts(
     val waiting: List<Suggestion> = emptyList(),
     val packages: List<Suggestion> = emptyList(),
+    val noDay: Set<Long> = emptySet(),  // packages that only said they shipped
     val bills: List<FollowUp> = emptyList(),
     val assignments: List<FollowUp> = emptyList(),
     val trips: List<Trip> = emptyList(),
@@ -194,7 +195,8 @@ fun snapshotOf(parts: SnapshotParts, zone: ZoneId): Map<String, Any> {
                 mapOf("id" to it.id, "title" to it.title, "carrier" to it.packageCarrier.uppercase(),
                     "number" to it.trackingNumber,
                     "track_url" to (packageLink(it.packageCarrier, it.trackingNumber)?.url ?: ""),
-                    "expected" to it.start.take(10))
+                    "expected" to (if (it.id in parts.noDay) "" else it.start.take(10)),  // none until it's known
+                    "shipped" to (if (it.id in parts.noDay) it.start.take(10) else ""))
             },
             "bills" to parts.bills.map { mapOf("id" to it.id, "title" to it.title, "due" to dueOf(it),
                 "amount" to it.amount) },

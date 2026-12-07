@@ -55,6 +55,9 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
   ones stay struck through for the day), packages on the way, assignments due in the next 5 days, trips, and bills.
   Bills, packages and trip
   bookings keep a link (Pay, Order, Booking), picked from the email or text or pasted in.
+  Trips also take every plan whose way there Deliberate planned (a travel mode, a train or a flight), named after
+  its town, with a chip saying how and when to leave ("NJ Transit train · leave 8:41 AM", "Uber · order at 3:20 PM")
+  and "Made in Deliberate"; tell Deliberate "that's not a trip" to take one out. The wall's Trips list shows them too.
 - **Notes:** notes and reminders. A reminder is a notification at a time, typed in Datebook or sent in a text
   ("remind me to call the dentist tomorrow at 9").
 - **Widgets:** Next trains (the train that just left and the next 3; tapping a train opens the NJ Transit app) and

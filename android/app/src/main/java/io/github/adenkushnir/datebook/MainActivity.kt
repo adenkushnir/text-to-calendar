@@ -131,6 +131,8 @@ import io.github.adenkushnir.datebook.leaveby.earlyFor
 import io.github.adenkushnir.datebook.leaveby.eventKey
 import io.github.adenkushnir.datebook.leaveby.planLeaveBy
 import io.github.adenkushnir.datebook.leaveby.scheduleLeaveBy
+import io.github.adenkushnir.datebook.deliberate.markDeliberateTrips
+import io.github.adenkushnir.datebook.deliberate.tripTravelLines
 import io.github.adenkushnir.datebook.pipeline.IncomingText
 import io.github.adenkushnir.datebook.pipeline.eventTimes
 import io.github.adenkushnir.datebook.pipeline.maskKey
@@ -179,6 +181,8 @@ import io.github.adenkushnir.datebook.journeys.JourneyStore
 import io.github.adenkushnir.datebook.journeys.STEP_BIKE
 import io.github.adenkushnir.datebook.journeys.STEP_BOARD
 import io.github.adenkushnir.datebook.journeys.journeyMode
+import io.github.adenkushnir.datebook.journeys.hasPublicBus
+import io.github.adenkushnir.datebook.places.trainsFirst
 import io.github.adenkushnir.datebook.places.TRAVEL_BIKE
 import io.github.adenkushnir.datebook.journeys.STEP_DRIVE
 import io.github.adenkushnir.datebook.journeys.STEP_FLIGHT
@@ -421,6 +425,7 @@ class MainActivity : ComponentActivity() {
             scheduleCanvas(applicationContext)  // start the 6-hour Canvas checks while a feed link is saved
             scheduleFencing(applicationContext)  // book the 7 AM fencing search if it isn't booked
             bookNextFollowUp(applicationContext)  // and book the next one due, on time
+            markDeliberateTrips(applicationContext, graph.dao)  // Deliberate's plans with planned travel join Trips
             graph.offlineDates.prepare()  // download the offline date model the first time there's internet
 
             // Keep checking Gmail while you're signed in
@@ -573,8 +578,12 @@ class MainActivity : ComponentActivity() {
                     received = packageStore.received()  // Deliberate may have marked or un-marked packages meanwhile
                 }
                 val today = LocalDate.now()
+                val tripTravel by produceState(emptyMap<Long, String>(), tripPlans) {
+                    value = tripTravelLines(applicationContext, tripPlans)  // how you get to each trip plan
+                }
                 val content = ListsContent(packages.filter { it.id !in received }, assignments,
-                    tripsOf(tripPlans, today), bills, today, todosToShow(allTodos, today))
+                    tripsOf(tripPlans, today), bills, today, todosToShow(allTodos, today), tripTravel,
+                    remember(packages) { packageStore.noDay() })  // packages that only said they shipped
                 val listActions = ListsActions(
                     onTrack = { url -> openLink(url) },
                     onGotIt = { id -> packageStore.markReceived(id); received = packageStore.received() },
@@ -1357,7 +1366,9 @@ class MainActivity : ComponentActivity() {
         val wanted = mode ?: graph.travelSettings.mode()
         val store = JourneyStore(applicationContext)
         val kept = store.journey(key)?.takeIf { it.first.mode == journeyMode(wanted) }  // another mode plans again
-        val stale = kept == null || (isPlanDay(plan) && now - kept.second > 10 * 60_000)
+        val busAgain = kept != null && trainsFirst(kept.first.mode) && hasPublicBus(kept.first) &&
+            now - kept.second > 6 * 3600_000L  // a bus kept from before trains came first, or when no train went
+        val stale = kept == null || busAgain || (isPlanDay(plan) && now - kept.second > 10 * 60_000)
         val (flying, flight) = flightFor(applicationContext, plan.title, begin)
         val (boarding, real) = boardingFor(applicationContext, plan.title, begin, flight)
         val source = if (!real) "" else flightOfTitle(plan.title)?.let {

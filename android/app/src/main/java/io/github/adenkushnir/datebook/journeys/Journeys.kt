@@ -16,8 +16,10 @@ import io.github.adenkushnir.datebook.places.TRAVEL_DRIVE
 import io.github.adenkushnir.datebook.places.TRAVEL_TRANSIT
 import io.github.adenkushnir.datebook.places.TRAVEL_UBER
 import io.github.adenkushnir.datebook.places.TRAVEL_WALK
+import io.github.adenkushnir.datebook.places.anyVehicle
 import io.github.adenkushnir.datebook.places.currentLocation
 import io.github.adenkushnir.datebook.places.googleMode
+import io.github.adenkushnir.datebook.places.trainsFirst
 import io.github.adenkushnir.datebook.places.postJson
 import io.github.adenkushnir.datebook.places.routeBody
 import java.time.Instant
@@ -248,6 +250,11 @@ fun journeyBody(from: Pair<Double, Double>?, home: String, place: String, mode: 
     return body
 }
 
+// Return true if a journey rides a public bus (not a Rutgers one), like Suburban Transit into the city
+fun hasPublicBus(journey: Journey): Boolean {
+    return journey.steps.any { it.kind == STEP_BUS && it.busTrip.isBlank() }
+}
+
 // The mode a journey is planned by: transit, campus bus, driving, Uber, cycling, else walking
 fun journeyMode(mode: String): String {
     return if (mode in setOf(TRAVEL_TRANSIT, TRAVEL_BUS, TRAVEL_DRIVE, TRAVEL_UBER, TRAVEL_BIKE)) mode else TRAVEL_WALK
@@ -292,8 +299,12 @@ fun planJourney(context: Context, key: String?, home: String, place: String, pla
 
     // Any network or reply problem means no journey
     return try {
-        val planned = parseJourney(postJson(context, ROUTES_URL, key, JOURNEY_FIELDS, body), placeName,
-            googleMode(routeMode), leaveAt, arriveBy, ZoneId.systemDefault())?.copy(mode = routeMode)
+        val ask = { request: Map<String, Any> ->
+            parseJourney(postJson(context, ROUTES_URL, key, JOURNEY_FIELDS, request), placeName, googleMode(routeMode),
+                leaveAt, arriveBy, ZoneId.systemDefault())?.copy(mode = routeMode)
+        }
+        val trainsOnly = trainsFirst(routeMode) && allowed.isEmpty()
+        val planned = ask(body) ?: if (trainsOnly) ask(anyVehicle(body)) else null  // no train goes there: any bus
         // Add what the mode brings: campus buses, or ordering the Uber
         when (routeMode) {
             TRAVEL_TRANSIT, TRAVEL_BUS -> planned?.let { withRutgers(context, it) }

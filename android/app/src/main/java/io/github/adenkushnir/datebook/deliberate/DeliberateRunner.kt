@@ -257,6 +257,31 @@ class DeliberateRunner(private val context: Context) {
         return eventKey(plan.title, eventTimes(plan.toEvent()).first)
     }
 
+    // The trip a new plan joins: its town when Deliberate plans how you get there (a travel mode, a station or a
+    // flight's destination), else none
+    private fun tripFor(change: Change, title: String, place: String, info: FlightInfo?): String {
+        // Only a plan whose travel is planned goes into Trips
+        if (change.travel.isBlank() && change.station.isBlank() && change.flight.isBlank()) {
+            return ""
+        }
+        return if (change.flight.isNotBlank()) flightTripName(info?.toCity ?: change.to, title, place)
+            else tripName(place, title)
+    }
+
+    // Put a plan into Trips once Deliberate plans how you get there (not when it's in a trip already or you took it
+    // out), returning the step that takes it back out
+    private suspend fun joinTrip(plan: Suggestion, change: Change): List<Map<String, Any?>> {
+        // Only a plan whose travel was just planned, that isn't in a trip and wasn't taken out
+        if ((change.travel.isBlank() && change.station.isBlank()) || plan.trip.isNotBlank() ||
+            TripChoices(context).isOut(plan.id)) {
+            return emptyList()
+        }
+        val name = if (plan.flight.isNotBlank()) flightTripName("", plan.title, plan.location)
+            else tripName(plan.location, plan.title)
+        dao.updateSuggestion(plan.copy(trip = name))
+        return listOf(step("put_plan", "row" to MAPPER.writeValueAsString(plan)))
+    }
+
     // Keep a flight's boarding time you gave ("HH:MM") for its day, returning the step that puts the old one back (none
     // when there's no boarding time or no flight)
     private fun setBoarding(flight: String, date: String, change: Change): List<Map<String, Any?>> {
@@ -340,6 +365,8 @@ class DeliberateRunner(private val context: Context) {
                 val name = if (change.target == TARGET_EVENT) eventName(change) else planName(change.id)
                 "This plan only, $name: ${travelChips(change, null, false).joinToString(", ")}"
             }
+            ACT_SET_TRIP -> if (change.value == "off") "Take ${planName(change.id)} out of Trips"
+                else "Put ${planName(change.id)} in Trips"
             ACT_EDIT_WAITING -> "Change the waiting plan ${planName(change.id)}: ${fieldsText(change)}"
             ACT_ADD_WAITING -> "Add ${planName(change.id)}" +
                 if (canWriteCalendar(context)) " → saved to your calendar" else " → opens your calendar app to save it"
@@ -564,9 +591,10 @@ class DeliberateRunner(private val context: Context) {
                 }
                 val found = if (event.location.isBlank()) null else findPlace(context, graph.mapsKeyStore.load(),
                     graph.travelSettings.home(), event.location)  // its spot on the map, for trains
-                val plan = deliberatePlan(event.title, event.start, event.end, found?.line ?: event.location, nowMillis,
+                val place = found?.line ?: event.location
+                val plan = deliberatePlan(event.title, event.start, event.end, place, nowMillis,
                     event.allDay).copy(repeat = change.repeat, flight = change.flight, timezone = event.timezone,
-                    placeLat = found?.lat, placeLng = found?.lng)
+                    placeLat = found?.lat, placeLng = found?.lng, trip = tripFor(change, event.title, place, info))
                 val id = dao.saveSuggestion(plan)
                 val steps = mutableListOf(step("delete_plan", "id" to id))
 
@@ -586,7 +614,29 @@ class DeliberateRunner(private val context: Context) {
                 val key = event?.let { eventKey(it.title, it.begin) } ?: plan?.let { planKey(it) } ?: return null
                 val flight = plan?.flight?.ifBlank { null } ?: flightOfTitle(plan?.title ?: event?.title.orEmpty())
                 val day = plan?.start?.take(10) ?: event?.let { localTime(it.begin, false).take(10) }.orEmpty()
-                (setTravel(key, change) + setBoarding(flight.orEmpty(), day, change)).ifEmpty { null }
+                val steps = setTravel(key, change) + setBoarding(flight.orEmpty(), day, change)
+                val planned = plan ?: event?.let { found ->
+                    dao.allSuggestions().firstOrNull {
+                        it.calendarEventId == found.eventId && it.status != Suggestion.STATUS_IGNORED
+                    }
+                }
+                (steps + (planned?.let { joinTrip(it, change) }.orEmpty())).ifEmpty { null }
+            }
+            ACT_SET_TRIP -> {
+                val old = dao.suggestion(change.id) ?: return null
+                val choices = TripChoices(context)
+                val wasOut = choices.isOut(old.id)
+                val leaving = change.value == "off"
+                val name = when {
+                    leaving -> ""
+                    old.trip.isNotBlank() -> old.trip
+                    old.flight.isNotBlank() -> flightTripName("", old.title, old.location)
+                    else -> tripName(old.location, old.title)
+                }
+                choices.setOut(old.id, leaving)
+                dao.updateSuggestion(old.copy(trip = name))
+                listOf(step("put_plan", "row" to MAPPER.writeValueAsString(old)),
+                    step("trip_out", "id" to old.id, "out" to wasOut))
             }
             ACT_EDIT_WAITING -> {
                 val old = dao.suggestion(change.id)?.takeIf { it.status == Suggestion.STATUS_WAITING } ?: return null
@@ -744,7 +794,8 @@ class DeliberateRunner(private val context: Context) {
             val found = if (new.location.isBlank()) null else findPlace(context, graph.mapsKeyStore.load(),
                 graph.travelSettings.home(), new.location)
             steps.add(step("delete_plan", "id" to dao.saveSuggestion(plan.copy(placeLat = found?.lat,
-                placeLng = found?.lng))))
+                placeLng = found?.lng, trip = flightTripName(info?.toCity ?: change.to, filled.title,
+                    filled.location)))))
         }
         return steps + setTravel(eventKey(new.title, new.begin), change) +
             setBoarding(change.flight.ifBlank { flightOfTitle(new.title).orEmpty() }, localTime(new.begin, false),
@@ -878,6 +929,7 @@ class DeliberateRunner(private val context: Context) {
                 "pause" -> settings.setPausedUntil(undoStep["what"].toString(),
                     (undoStep["until"] as? Number)?.toLong() ?: 0)
                 "setting" -> changeSetting(undoStep["setting"].toString(), undoStep["value"]?.toString().orEmpty())
+                "trip_out" -> TripChoices(context).setOut(id, undoStep["out"] == true)
                 "plan_travel" -> {
                     val key = undoStep["key"].toString()
                     LeaveByStore(context).putMode(key, undoStep["mode"]?.toString())

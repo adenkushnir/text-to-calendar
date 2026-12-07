@@ -1,13 +1,17 @@
 // Tests for journeys: reading Google's route into steps with times (a bus with walks, a train with a transfer, a
 // drive), the request for a time and for trains or buses only, and a picked train's live state on its ride
 package io.github.adenkushnir.datebook.journeys
+import io.github.adenkushnir.datebook.places.RAIL_ONLY
 import io.github.adenkushnir.datebook.places.TRAVEL_BIKE
+import io.github.adenkushnir.datebook.places.TRAVEL_BUS
 import io.github.adenkushnir.datebook.places.TRAVEL_DRIVE
 import io.github.adenkushnir.datebook.places.TRAVEL_TRANSIT
 import io.github.adenkushnir.datebook.places.TRAVEL_WALK
+import io.github.adenkushnir.datebook.places.anyVehicle
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,7 +104,23 @@ class JourneysTest {
         val leaving = journeyBody(null, "1 College Ave", "Menlo Park Mall", TRAVEL_TRANSIT, at("2037-11-24T19:00:00Z"),
             null, emptyList())!!
         assertEquals("2037-11-24T19:00:00Z", leaving["departureTime"])
-        assertTrue(!leaving.containsKey("arrivalTime") && !leaving.containsKey("transitPreferences"))
+        assertTrue(!leaving.containsKey("arrivalTime"))
+        assertEquals(mapOf("allowedTravelModes" to listOf(RAIL_ONLY)), leaving["transitPreferences"])
+        assertFalse(anyVehicle(leaving).containsKey("transitPreferences"))
+        val campus = journeyBody(null, "1 College Ave", "Busch Student Center", TRAVEL_BUS, null,
+            at("2037-11-24T19:00:00Z"), emptyList())!!
+        assertFalse(campus.containsKey("transitPreferences"))
+    }
+
+    // Transit trips by a public bus are spotted (Suburban Transit into the city), but not Rutgers buses or trains
+    @Test
+    fun spotsPublicBuses() {
+        val walk = JourneyStep(STEP_WALK, "Leave · 18 min walk")
+        val suburban = JourneyStep(STEP_BUS, "Bus Suburban Transit toward New York")
+        val rutgers = JourneyStep(STEP_BUS, "Campus bus EE", busTrip = "run 12")
+        val train = JourneyStep(STEP_TRAIN, "Train 3834 toward New York Penn Station")
+        assertTrue(hasPublicBus(Journey(listOf(walk, suburban))))
+        assertFalse(hasPublicBus(Journey(listOf(walk, rutgers, train))))
     }
 
     // The picked train's live state goes on its ride only

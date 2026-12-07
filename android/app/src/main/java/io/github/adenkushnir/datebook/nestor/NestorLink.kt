@@ -347,7 +347,8 @@ object NestorLink {
         val dao = graph.dao
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        val received = PackageStore(context).received()
+        val packageStore = PackageStore(context)
+        val received = packageStore.received()
         val (from, to) = snapshotWindow(now, zone)
         val switchedOff = graph.calendarSwitches.switchedOff()
         val names = runCatching { phoneCalendars(context).associate { it.id to it.name } }.getOrDefault(emptyMap())
@@ -364,6 +365,7 @@ object NestorLink {
         return SnapshotParts(
             waiting = dao.suggestionsWithStatus(Suggestion.STATUS_WAITING),
             packages = dao.packagesNow().filter { it.id !in received },
+            noDay = packageStore.noDay(),
             bills = dao.openFollowUps(KIND_DUE),
             assignments = dao.openFollowUps(KIND_ASSIGNMENT),
             trips = tripsOf(dao.allSuggestions().filter { it.trip.isNotBlank() && it.status != "ignored" },
