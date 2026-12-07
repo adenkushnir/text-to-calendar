@@ -64,6 +64,16 @@ class ListsTest {
         assertEquals("Arriving soon", arrivalText(plan(7, "Amazon delivery", "")))
     }
 
+    // A package that only said it shipped keeps its ship day, and one past its day says when it was expected
+    @Test
+    fun wordsShippedAndLatePackages() {
+        val parcel = plan(8, "Order from Allbirds", "2037-11-16")
+        val day = LocalDate.of(2037, 11, 16)
+        assertEquals("Shipped Mon Nov 16 · Arriving soon", arrivalText(parcel, false, day.plusDays(3)))
+        assertEquals("Arrives Mon Nov 16", arrivalText(parcel, true, day))
+        assertEquals("Was expected Mon Nov 16", arrivalText(parcel, true, day.plusDays(1)))
+    }
+
     // Packages show Track and Got it; switching to Due soon shows assignments with Done
     @Test
     fun listsScreen() {

@@ -8,7 +8,7 @@ picked in Settings → Calendars) with its title, time, full address and notes s
 in your calendar app. Nothing is saved until you tap Add, and Datebook never deletes anything.
 
 Datebook started as a Python script running in Termux (see [Legacy](#legacy-the-termux-script-v020) at the end).
-It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.1.1.
+It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.3.0.
 
 ## What it does
 
@@ -112,7 +112,7 @@ finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:
 
 Datebook needs Android 10 or newer.
 
-1. Download `datebook-1.1.1.apk` from the [latest release](https://github.com/adenkushnir/text-to-calendar/releases/latest)
+1. Download `datebook-1.3.0.apk` from the [latest release](https://github.com/adenkushnir/text-to-calendar/releases/latest)
    on your phone.
 2. Open it and allow your browser or Files app to install apps when Android asks.
 3. Open Datebook and follow the six setup pages:

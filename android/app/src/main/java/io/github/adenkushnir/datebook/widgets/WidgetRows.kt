@@ -74,7 +74,7 @@ fun glanceRows(packages: List<Suggestion>, bills: List<FollowUp>, assignments: L
     if (soonest != null) {
         val count = if (packages.size == 1) "1 package on the way" else "${packages.size} packages on the way"
         val known = soonest.id !in noDay  // false when it only said it shipped
-        val arrives = arrivalText(soonest, known).replaceFirstChar { it.lowercase() }  // "arrives Mon Nov 16"
+        val arrives = arrivalText(soonest, known, today).replaceFirstChar { it.lowercase() }  // "arrives Mon Nov 16"
         rows.add(GlanceRow(LIST_PACKAGES, count, "${soonest.title} · $arrives",
             if (known) chipFor(soonest.start, today, "Soon") else "Soon"))
     }

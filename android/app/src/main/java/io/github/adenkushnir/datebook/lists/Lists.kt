@@ -69,10 +69,17 @@ fun daysAway(day: LocalDate, today: LocalDate): String {
 }
 
 // When a package arrives, like "Arrives Mon Nov 16" ("Arriving soon" without a day); one that only said it shipped
-// keeps the day it shipped instead: "Shipped Thu Dec 3 · Arriving soon"
-fun arrivalText(plan: Suggestion, dayKnown: Boolean = true): String {
+// keeps the day it shipped instead: "Shipped Thu Dec 3 · Arriving soon"; one whose day has passed without being marked
+// received says "Was expected Thu Dec 3"
+fun arrivalText(plan: Suggestion, dayKnown: Boolean = true, today: LocalDate = LocalDate.now()): String {
     val day = runCatching { LocalDate.parse(plan.start.take(10)) }.getOrNull() ?: return "Arriving soon"
-    return if (dayKnown) "Arrives ${day.format(DAY_NAME)}" else "Shipped ${day.format(DAY_NAME)} · Arriving soon"
+
+    // Pick the words for a shipped, late or coming package
+    return when {
+        !dayKnown -> "Shipped ${day.format(DAY_NAME)} · Arriving soon"
+        day.isBefore(today) -> "Was expected ${day.format(DAY_NAME)}"
+        else -> "Arrives ${day.format(DAY_NAME)}"
+    }
 }
 
 // Remembers which packages you've marked as received (by plan id); they leave the Packages list
