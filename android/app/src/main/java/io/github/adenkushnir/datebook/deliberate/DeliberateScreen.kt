@@ -69,6 +69,7 @@ import kotlinx.coroutines.launch
 const val VIEW_CHAT = "chat"
 const val VIEW_CHANGES = "changes"
 const val VIEW_RULES = "rules"
+const val VIEW_REQUESTS = "requests"
 private val ME_SHAPE = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
 private val ME_GEL = Brush.verticalGradient(listOf(Color(0xFF52C0F6), Color(0xFF178DE0)))
 private val WARN = Color(0xFFFFBE6A)
@@ -110,6 +111,7 @@ class DeliberateActions(
     val onAddJourney: suspend (Long) -> Unit = {},
     val onOpenChat: (Long) -> Unit = {},
     val onNewChat: () -> Unit = {},
+    val onOpenLink: (String) -> Unit = {},
 )
 
 // A time as "Tue Nov 17, 3:04 PM"
@@ -126,7 +128,7 @@ fun changesLabel(count: Int): String {
 @Composable
 fun DeliberateScreen(view: String, onView: (String) -> Unit, lines: List<DeliberateLine>, chats: List<DeliberateChat>,
     changes: List<DeliberateChange>, rules: List<Rule>, actions: DeliberateActions,
-    onSettings: (() -> Unit)? = null) {
+    onSettings: (() -> Unit)? = null, requests: List<Request> = emptyList(), canFile: Boolean = true) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
@@ -177,7 +179,8 @@ fun DeliberateScreen(view: String, onView: (String) -> Unit, lines: List<Deliber
         }
         val segments = listOf(Segment(VIEW_CHAT, DatebookIcons.Sparkle, "Chat"),
             Segment(VIEW_CHANGES, DatebookIcons.Check, changesLabel(changes.size)),
-            Segment(VIEW_RULES, DatebookIcons.Bolt, "Rules"))
+            Segment(VIEW_RULES, DatebookIcons.Bolt, "Rules"),
+            Segment(VIEW_REQUESTS, DatebookIcons.Mail, "Requests"))
         SegmentedBar(segments, view, onView, Modifier.padding(horizontal = 16.dp))
 
         // The picked part of the bar
@@ -186,6 +189,7 @@ fun DeliberateScreen(view: String, onView: (String) -> Unit, lines: List<Deliber
             VIEW_RULES -> RulesList(rules, Modifier.weight(1f),
                 onOn = { rule, on -> work { actions.onRuleOn(rule, on) } },
                 onDelete = { id -> work { actions.onDeleteRule(id) } })
+            VIEW_REQUESTS -> RequestsList(requests, canFile, Modifier.weight(1f), actions.onOpenLink)
             else -> {
                 ChatLines(lines, changes, busy, Modifier.weight(1f), actions, work)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -496,6 +500,53 @@ private fun RulesList(rules: List<Rule>, modifier: Modifier, onOn: (Rule, Boolea
                         }
                         GelSwitch(rule.isOn, onCheckedChange = { onOn(rule, it) })
                         GlassIconButton(DatebookIcons.Close, "Delete rule", onClick = { onDelete(rule.id) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Every request Deliberate made for the developer, the newest first: its name, its words, whether it's filed, open or
+// built, and a button to its GitHub issue
+@Composable
+private fun RequestsList(requests: List<Request>, canFile: Boolean, modifier: Modifier, onOpen: (String) -> Unit) {
+    LazyColumn(modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            DatebookCard {
+                // Say what's missing when requests can't be filed
+                if (!canFile) {
+                    Muted("Requests are filed as GitHub issues. Save a GitHub token in Settings → Claude & API key; " +
+                        "until then they wait here.")
+                }
+
+                // Say so when there are none
+                if (requests.isEmpty()) {
+                    Muted("No requests yet. When Deliberate can't do something, it offers to ask for it. You see the " +
+                        "exact words first, and nothing personal goes in.")
+                }
+
+                // One row per request, a line between them
+                requests.forEachIndexed { index, request ->
+                    // A line above every request but the first
+                    if (index > 0) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(request.title, fontWeight = FontWeight.SemiBold)
+                            Muted(request.text)
+                            Muted("${requestStatus(request)} · ${whenText(request.createdAt)}")
+                        }
+
+                        // A button to its issue once it's filed
+                        if (request.url.isNotBlank()) {
+                            GlassButton(onClick = { onOpen(request.url) }, small = true) {
+                                Text("Open")
+                            }
+                        }
                     }
                 }
             }

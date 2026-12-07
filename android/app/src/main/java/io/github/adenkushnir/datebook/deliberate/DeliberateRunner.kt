@@ -367,6 +367,9 @@ class DeliberateRunner(private val context: Context) {
             }
             ACT_SET_TRIP -> if (change.value == "off") "Take ${planName(change.id)} out of Trips"
                 else "Put ${planName(change.id)} in Trips"
+            ACT_FILE_REQUEST -> requestOf(change, 0).let {
+                "Ask the developer (public on GitHub): ${it.title}. ${it.text}"  // the exact words that are filed
+            }
             ACT_EDIT_WAITING -> "Change the waiting plan ${planName(change.id)}: ${fieldsText(change)}"
             ACT_ADD_WAITING -> "Add ${planName(change.id)}" +
                 if (canWriteCalendar(context)) " → saved to your calendar" else " → opens your calendar app to save it"
@@ -621,6 +624,17 @@ class DeliberateRunner(private val context: Context) {
                     }
                 }
                 (steps + (planned?.let { joinTrip(it, change) }.orEmpty())).ifEmpty { null }
+            }
+            ACT_FILE_REQUEST -> {
+                val store = RequestStore(context)
+                val kept = store.add(requestOf(change, nowMillis))
+                val token = graph.gitHubKeyStore.load()
+
+                // File it now when there's a token; without one, or when GitHub can't be reached, it waits in Requests
+                if (!token.isNullOrBlank()) {
+                    runCatching { fileRequest(token, kept, appVersion(context)) }.getOrNull()?.let { store.update(it) }
+                }
+                listOf(step("delete_request", "id" to kept.id))
             }
             ACT_SET_TRIP -> {
                 val old = dao.suggestion(change.id) ?: return null
@@ -930,6 +944,17 @@ class DeliberateRunner(private val context: Context) {
                     (undoStep["until"] as? Number)?.toLong() ?: 0)
                 "setting" -> changeSetting(undoStep["setting"].toString(), undoStep["value"]?.toString().orEmpty())
                 "trip_out" -> TripChoices(context).setOut(id, undoStep["out"] == true)
+                "delete_request" -> {
+                    val store = RequestStore(context)
+                    val request = store.request(id)
+                    val token = graph.gitHubKeyStore.load()
+
+                    // Close its issue when it was filed, then forget it
+                    if (request != null && request.number > 0 && !token.isNullOrBlank()) {
+                        runCatching { withdrawRequest(token, request) }
+                    }
+                    store.remove(id)
+                }
                 "plan_travel" -> {
                     val key = undoStep["key"].toString()
                     LeaveByStore(context).putMode(key, undoStep["mode"]?.toString())

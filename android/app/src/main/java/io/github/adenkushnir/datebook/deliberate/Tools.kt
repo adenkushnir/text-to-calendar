@@ -13,6 +13,7 @@ const val TOOL_EXTRAS = "get_weather_and_trains"
 const val TOOL_TOURNAMENTS = "find_tournaments"
 const val TOOL_FIND_FLIGHT = "find_flight"
 const val TOOL_FIND_JOURNEY = "find_journey"
+const val TOOL_FIND_REQUESTS = "find_requests"
 const val TOOL_ASK = "ask_choice"
 const val TOOL_PROPOSE = "propose_changes"
 const val ACT_NEW_PLAN = "new_plan"
@@ -39,6 +40,7 @@ const val ACT_SET_LINK = "set_link"
 const val ACT_SET_PLAN_TRAVEL = "set_plan_travel"
 const val ACT_EDIT_EVENT = "edit_event"
 const val ACT_SET_TRIP = "set_trip"
+const val ACT_FILE_REQUEST = "file_request"
 const val TARGET_PLAN = "plan"
 const val TARGET_ITEM = "item"
 const val TARGET_EVENT = "event"
@@ -54,7 +56,7 @@ const val SET_KEEP_TEXTS = "keep_texts"
 val ACTIONS = listOf(ACT_NEW_PLAN, ACT_EDIT_WAITING, ACT_ADD_WAITING, ACT_IGNORE_WAITING, ACT_MOVE_EVENT,
     ACT_CANCEL_EVENT, ACT_ADD_BILL, ACT_ADD_ASSIGNMENT, ACT_ADD_REMINDER, ACT_ADD_NOTE, ACT_ADD_PACKAGE, ACT_EDIT_ITEM,
     ACT_MARK_DONE, ACT_DELETE_ITEM, ACT_PACKAGE_RECEIVED, ACT_ADD_RULE, ACT_TURN_RULE, ACT_DELETE_RULE, ACT_PAUSE,
-    ACT_SETTING, ACT_SET_LINK, ACT_SET_PLAN_TRAVEL, ACT_EDIT_EVENT, ACT_SET_TRIP)
+    ACT_SETTING, ACT_SET_LINK, ACT_SET_PLAN_TRAVEL, ACT_EDIT_EVENT, ACT_SET_TRIP, ACT_FILE_REQUEST)
 val SETTINGS = listOf(SET_SUMMARY_TIME, SET_SUMMARY_ON, SET_HOME, SET_TRAVEL_MODE, SET_FLIP_TRIP, SET_KEEP_TEXTS)
 private val TODAY = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy, h:mm a", Locale.US)
 private val STRING = mapOf("type" to "string")
@@ -77,7 +79,7 @@ private val CHANGE = objectOf(mapOf(
         "from a find tool"),
     "begin" to mapOf("type" to "integer", "description" to "For move_event, edit_event and cancel_event: the " +
         "event's begin (milliseconds) from find_events"),
-    "title" to STRING,
+    "title" to text("A title; for file_request, a short name for the change wanted (nothing personal)"),
     "date" to text("YYYY-MM-DD"),
     "time" to text("HH:MM, 24-hour; empty for all day"),
     "end_date" to text("YYYY-MM-DD"),
@@ -85,7 +87,8 @@ private val CHANGE = objectOf(mapOf(
     "place" to STRING,
     "amount" to text("For bills, like \$45"),
     "repeat" to text("An RRULE like FREQ=MONTHLY or FREQ=WEEKLY;BYDAY=MO; empty for none"),
-    "text" to text("A note's text; for edit_event, lines to add to the event's notes"),
+    "text" to text("A note's text; for edit_event, lines to add to the event's notes; for file_request, 2 to 4 plain " +
+        "sentences on what was wanted, what Datebook did or couldn't do, and what would fix it (nothing personal)"),
     "carrier" to mapOf("type" to "string", "enum" to listOf("", "ups", "fedex", "usps", "amazon", "dhl")),
     "tracking_number" to STRING,
     "rule_kind" to mapOf("type" to "string", "enum" to RULE_KINDS),
@@ -158,6 +161,9 @@ val DELIBERATE_TOOLS = listOf(
             "arrive_by" to text("YYYY-MM-DDTHH:MM, when to be there (empty when leaving at a time or now)"),
             "title" to text("What the trip is for, like \"Dinner with Sam\" (empty: the place)")),
             listOf("to", "mode"))),
+    ToolSpec(TOOL_FIND_REQUESTS, "Read the requests for changes to Datebook already filed for its developer, each " +
+        "with its status (not filed yet, open, built or closed). Check it before file_request so nothing is asked " +
+        "for twice.", objectOf(emptyMap())),
     ToolSpec(TOOL_ASK, "Ask the user a question with 2 to 4 short choices to tap (they can also type an answer). " +
         "Use it whenever the request is unclear, then wait for the answer.",
         objectOf(mapOf("question" to STRING, "choices" to mapOf("type" to "array", "items" to STRING)),
@@ -225,5 +231,13 @@ How to work:
 - For anything outside Datebook's data (any fencing tournament, past or future, its results or stream, a venue,
   opening hours, news), search the web with web_search and read pages with web_fetch. Give the useful link in
   your answer.
+- Requests: when the user wants something you have no tool, setting or rule for, or says Datebook did something
+  wrong that you can't fix, don't stop at "I can't". Say what you can't do, check find_requests for the same thing,
+  and if it isn't there offer to ask the developer for it: propose_changes with action file_request, a short title
+  ("Transit plans to New York should take the train") and text of 2 to 4 plain sentences on what the user wanted,
+  what Datebook did or couldn't do, and what would fix it. Do the same when the user says "request this" or "file
+  that". Requests become public GitHub issues, so never put anything personal in them: no names, addresses, phone
+  numbers, links, codes, message text or exact plans. Describe the kind of thing instead ("a show in New York").
+  When it's already there, say so and give its status. A request only asks; never say the change is made.
 - You can't send messages, email, pay anything, or change apps other than Datebook."""
 }

@@ -104,6 +104,11 @@ import io.github.adenkushnir.datebook.capture.hasNotificationAccess
 import io.github.adenkushnir.datebook.deliberate.DeliberateActions
 import io.github.adenkushnir.datebook.deliberate.DeliberateScreen
 import io.github.adenkushnir.datebook.deliberate.VIEW_CHAT
+import io.github.adenkushnir.datebook.deliberate.VIEW_REQUESTS
+import io.github.adenkushnir.datebook.deliberate.RequestStore
+import io.github.adenkushnir.datebook.deliberate.appVersion
+import io.github.adenkushnir.datebook.deliberate.gitHubTokenProblem
+import io.github.adenkushnir.datebook.deliberate.syncRequests
 import io.github.adenkushnir.datebook.data.KIND_ASSIGNMENT
 import io.github.adenkushnir.datebook.data.KIND_DUE
 import io.github.adenkushnir.datebook.data.KIND_LOOSE
@@ -641,8 +646,21 @@ class MainActivity : ComponentActivity() {
                 val chats by chatsFlow.collectAsState(initial = emptyList())
                 val changeList by changesFlow.collectAsState(initial = emptyList())
                 val rules by rulesFlow.collectAsState(initial = emptyList())
+                val requestStore = remember { RequestStore(applicationContext) }
+                var requests by remember { mutableStateOf(requestStore.all()) }
+                val gitHubToken = remember(deliberateView) { graph.gitHubKeyStore.load() }
                 LaunchedEffect(Unit) {
                     deliberate.cleanUp()  // chats and changes over 30 days old go
+                }
+                LaunchedEffect(deliberateView, changeList) {
+                    requests = requestStore.all()  // a confirm or an undo may have added or removed one
+
+                    // On the Requests part, file the waiting ones and see which were built
+                    if (deliberateView == VIEW_REQUESTS) {
+                        requests = withContext(Dispatchers.IO) {
+                            syncRequests(requestStore, gitHubToken, appVersion(applicationContext))
+                        }
+                    }
                 }
                 val deliberateActions = DeliberateActions(
                     onSend = { text -> chatId = deliberate.send(chatId, text) },
@@ -656,10 +674,12 @@ class MainActivity : ComponentActivity() {
                     onAddJourney = { id -> deliberate.addJourney(id) },
                     onOpenChat = { id -> chatId = id },
                     onNewChat = { chatId = 0 },
+                    onOpenLink = { url -> openLink(url) },
                 )
                 Tabbed(ROUTE_DELIBERATE, openTab) {
                     DeliberateScreen(deliberateView, { deliberateView = it }, lines, chats, changeList, rules,
-                        deliberateActions, onSettings = { nav.navigate(ROUTE_SETTINGS) })
+                        deliberateActions, onSettings = { nav.navigate(ROUTE_SETTINGS) }, requests = requests,
+                        canFile = !gitHubToken.isNullOrBlank())
                 }
             }
             composable(ROUTE_SUGGESTION, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -711,6 +731,18 @@ class MainActivity : ComponentActivity() {
                     onModel = { graph.modelChoice.set(it); model = it },
                     checkAndSaveKey = { key -> graph.keepGoing { checkAndSaveKey(graph, key, refresh) } },
                     onBack = { nav.popBackStack() },
+                    maskedGitHub = graph.gitHubKeyStore.load()?.let { maskKey(it) },
+                    checkAndSaveGitHub = { token ->
+                        graph.keepGoing {
+                            val problem = withContext(Dispatchers.IO) { gitHubTokenProblem(token.trim()) }
+
+                            // Save a token that works
+                            if (problem == null) {
+                                graph.gitHubKeyStore.save(token)
+                            }
+                            problem
+                        }
+                    },
                 )
             }
             composable(ROUTE_SETTINGS_CALENDARS) {

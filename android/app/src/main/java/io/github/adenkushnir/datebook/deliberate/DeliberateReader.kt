@@ -70,6 +70,8 @@ class DeliberateReader(private val context: Context) {
             TOOL_SETTINGS -> settings()
             TOOL_EXTRAS -> extras()
             TOOL_TOURNAMENTS -> tournaments()
+            TOOL_FIND_REQUESTS -> RequestStore(context).all().joinToString("\n") { requestLine(it) }
+                .ifBlank { "No requests yet." }
             TOOL_FIND_FLIGHT -> findFlight(input["flight"]?.toString().orEmpty(), input["date"]?.toString().orEmpty())
             else -> "Unknown tool $tool."
         }

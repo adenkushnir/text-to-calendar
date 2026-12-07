@@ -196,7 +196,8 @@ fun CalendarsPage(
     }
 }
 
-// Claude & API key: the saved key (masked), replacing it, and which model to use
+// Claude & API key: the saved key (masked), replacing it, the GitHub token that files Deliberate's requests, and which
+// model to use
 @Composable
 fun ClaudePage(
     maskedKey: String?,
@@ -204,11 +205,22 @@ fun ClaudePage(
     onModel: (String) -> Unit,
     checkAndSaveKey: suspend (String) -> String?,
     onBack: () -> Unit,
+    maskedGitHub: String? = null,
+    checkAndSaveGitHub: (suspend (String) -> String?)? = null,
 ) {
     SettingsPage("Claude & API key", onBack) {
         SectionLabel("API key")
         Muted(maskedKey ?: "No key saved")
         KeyReplaceBox(checkAndSaveKey)
+
+        // The GitHub token that files Deliberate's requests
+        if (checkAndSaveGitHub != null) {
+            SectionLabel("GitHub token (Deliberate's requests)")
+            Muted(maskedGitHub ?: "No token saved. Deliberate's requests wait on the phone until there is one.")
+            Muted("A fine-grained token for the text-to-calendar repo only, with Issues set to Read and write. " +
+                "Requests are public issues; Deliberate leaves out anything personal.")
+            KeyReplaceBox(checkAndSaveGitHub)
+        }
         SectionLabel("Model")
         DatebookCard {
             // One choice per model

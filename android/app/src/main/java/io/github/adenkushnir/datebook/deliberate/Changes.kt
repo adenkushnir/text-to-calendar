@@ -143,6 +143,8 @@ fun problemWith(change: Change): String? {
         }
         ACT_SET_TRIP -> if (change.id <= 0 || change.value !in setOf("on", "off"))
             "set_trip needs a plan's id and value on or off" else null
+        ACT_FILE_REQUEST -> if (change.title.isBlank() || change.text.isBlank())
+            "file_request needs a title and text saying what's needed" else null
         else -> "unknown action ${change.action}"
     }
 }
