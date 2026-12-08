@@ -123,7 +123,7 @@ fun ListsScreen(selected: String, onSelect: (String) -> Unit, content: ListsCont
                 LIST_TRIPS -> Trips(content.trips, content.travel, actions, edit)
                 LIST_BILLS -> Bills(content.bills, content.today, actions, edit)
                 LIST_TODO -> Todos(content.todos, actions)
-                else -> Packages(content.packages, content.noDay, actions, edit)
+                else -> Packages(content.packages, content.noDay, content.today, actions, edit)
             }
         }
     }
@@ -268,7 +268,7 @@ private fun LinkEditor(target: LinkTarget, onDismiss: () -> Unit) {
 
 // Packages on their way: what it is, when it arrives, Track (when there's a tracking link), Order and Got it
 @Composable
-private fun Packages(packages: List<Suggestion>, noDay: Set<Long>, actions: ListsActions,
+private fun Packages(packages: List<Suggestion>, noDay: Set<Long>, today: LocalDate, actions: ListsActions,
     edit: (String, String, (String) -> Unit) -> Unit) {
     DatebookCard {
         // Say so when nothing is on its way
@@ -285,7 +285,7 @@ private fun Packages(packages: List<Suggestion>, noDay: Set<Long>, actions: List
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(item.title, fontWeight = FontWeight.SemiBold)
-                    Muted(arrivalText(item, item.id !in noDay))
+                    Muted(arrivalText(item, item.id !in noDay, today))
                 }
                 val link = trackLinkFor("", item.packageCarrier, item.trackingNumber)
 

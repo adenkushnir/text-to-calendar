@@ -99,6 +99,23 @@ class ListsTest {
         assertEquals(LIST_DUE, shown)
     }
 
+    // On the screen, a package past its day says when it was expected, and one that only shipped says so
+    @Test
+    fun lateAndShippedPackagesOnScreen() {
+        val late = plan(11, "Cleats from Amazon", "2037-11-08").copy(packageCarrier = "amazon")
+        val shipped = plan(12, "Order from Allbirds", "2037-11-09").copy(packageCarrier = "ups",
+            trackingNumber = "1Z999AA10123456784")
+        val content = ListsContent(listOf(late, shipped), emptyList(), emptyList(), emptyList(), today,
+            noDay = setOf(12L))
+        compose.setContent {
+            DatebookTheme {
+                ListsScreen(LIST_PACKAGES, {}, content, ListsActions())
+            }
+        }
+        compose.onNodeWithText("Was expected Sun Nov 8").assertExists()
+        compose.onNodeWithText("Shipped Mon Nov 9 · Arriving soon").assertExists()
+    }
+
     // The Due soon list says when each assignment is due
     @Test
     fun dueSoon() {
