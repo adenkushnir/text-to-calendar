@@ -64,6 +64,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import io.github.adenkushnir.datebook.moods.MoodEvents
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -86,6 +87,7 @@ private const val REFRESH_MILLIS = 10 * 60_000L  // the snapshot is sent again e
 private const val DEBOUNCE_MILLIS = 2_000L
 private const val PROBE_MILLIS = 60_000L
 private const val PROBE_TIMEOUT_MILLIS = 3_000
+private const val CHAT_READ_MILLIS = 120_000  // a mood chat reply can take a while: Claude, then the lights
 private val MAPPER = ObjectMapper()
 
 // Where Nestor is (null until it's found on this Wi-Fi), whether Datebook is paired, when Nestor last answered (0
@@ -510,6 +512,19 @@ object NestorLink {
         restart(context)
     }
 
+    // Send one message in the mood designer's chat ("" starts a new chat) for the lights it's on, with the designer's
+    // look now; returns Nestor's answer as JSON ({"chat", "reply", "choices", "done", "look"}), or null when Nestor
+    // can't be reached or couldn't answer
+    suspend fun moodChat(context: Context, chat: String, text: String, lights: String,
+        showing: Map<String, Any>?): String? {
+        val settings = NestorSettings(context)
+        val token = settings.token() ?: return null
+        val address = state.value.address ?: settings.lastAddress()?.takeIf { isNestorAt(it) } ?: return null
+        val body = MAPPER.writeValueAsString(mapOf("chat" to chat, "text" to text, "lights" to lights,
+            "showing" to showing))
+        return call(address, "POST", "/moods/chat", token, body, CHAT_READ_MILLIS)
+    }
+
     // Show a plan's card on the wall at home (Show on wall on its card); null when it went up, else why it didn't
     // (Nestor has to be found on this Wi-Fi, and paired)
     suspend fun showOnWall(context: Context, title: String, start: String, place: String): String? {
@@ -556,7 +571,7 @@ private suspend fun addJourney(context: Context, text: String) {
 // assignment, package, reminder or to-do off, or bring it back; item is "bills:12", or a plain id from an older
 // Nestor), todo (add a to-do from {"title", "day"}), new_plan (read like something typed, with prompts for its
 // plans) or add_journey (John's journey, which you said to make a plan: saved straight to your calendar with its
-// travel mode)
+// travel mode), or refresh (the saved moods or the lights changed at home: the Moods list and Lights widget load again)
 suspend fun perform(context: Context, action: String, itemText: String, text: String) {
     val graph = AppGraph.get(context)
     val item = itemText.substringAfter(":").toLongOrNull() ?: 0L
@@ -572,6 +587,7 @@ suspend fun perform(context: Context, action: String, itemText: String, text: St
         "todo" -> addTodo(context, text)
         "new_plan" -> if (text.isNotBlank()) graph.pipeline.typed(text, announce = true)
         "add_journey" -> addJourney(context, text)
+        "refresh" -> MoodEvents.changed(context, itemText)
         else -> Log.w(TAG, "nestor: unknown action $action")
     }
 }

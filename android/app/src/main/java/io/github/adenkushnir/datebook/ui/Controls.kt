@@ -160,9 +160,11 @@ fun GlassField(value: String, onValueChange: (String) -> Unit, modifier: Modifie
 class Segment(val id: String, val icon: ImageVector, val name: String)
 
 // A segmented glass bar: one bar of glass tinted by the light, split into equal parts, each with its icon above its
-// name; the picked part glows with aqua gel, and tapping another picks it
+// name; the picked part glows with aqua gel, and tapping another picks it. With nameOnlyPicked, only the picked part
+// shows its name (wider), the others just their icons, so many parts fit.
 @Composable
-fun SegmentedBar(segments: List<Segment>, picked: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SegmentedBar(segments: List<Segment>, picked: String, onPick: (String) -> Unit, modifier: Modifier = Modifier,
+    nameOnlyPicked: Boolean = false) {
     val tint = LocalGlass.current.tint
     val bar = modifier.fillMaxWidth().clip(BAR_SHAPE).background(tint.copy(alpha = 0.75f)).background(GLOSS)
         .border(1.dp, Color.White.copy(alpha = 0.3f), BAR_SHAPE).padding(3.dp)
@@ -170,14 +172,23 @@ fun SegmentedBar(segments: List<Segment>, picked: String, onPick: (String) -> Un
         // One part per choice
         for (segment in segments) {
             val chosen = segment.id == picked
-            val part = if (chosen) Modifier.weight(1f).gel(AQUA_GEL, SEGMENT_SHAPE)
-                else Modifier.weight(1f).clip(SEGMENT_SHAPE)
+            val share = if (nameOnlyPicked && chosen) 2.2f else 1f  // the named part is wider
+            val part = if (chosen) Modifier.weight(share).gel(AQUA_GEL, SEGMENT_SHAPE)
+                else Modifier.weight(share).clip(SEGMENT_SHAPE)
             val ink = if (chosen) Color.White else AeroBlueLight
+            val named = chosen || !nameOnlyPicked
             Column(part.selectable(chosen, role = Role.RadioButton) { onPick(segment.id) }.padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(segment.icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = ink)
-                Text(segment.name, color = ink, fontSize = 12.sp, maxLines = 1,
-                    fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(segment.icon, contentDescription = if (named) null else segment.name,
+                    modifier = Modifier.size(20.dp), tint = ink)
+
+                // The name, unless only the picked part is named
+                if (named) {
+                    Text(segment.name, color = ink, fontSize = 12.sp, maxLines = 1,
+                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
+                } else {
+                    Text("", fontSize = 12.sp)  // keeps every part the same height
+                }
             }
         }
     }
