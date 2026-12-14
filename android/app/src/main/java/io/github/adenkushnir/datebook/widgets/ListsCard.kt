@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.action.Action
 import androidx.glance.appwidget.AndroidRemoteViews
+import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.layout.fillMaxSize as fillWidget
 import io.github.adenkushnir.datebook.AppGraph
@@ -114,6 +115,8 @@ private const val UNDO_MILLIS = 4000L
 private const val GROW_MILLIS = 350
 private const val BLUR_PX = 48
 private const val TAP_REQUEST = 7  // keeps the tap spot's PendingIntent apart from others
+private const val EXTRA_SHRINK = "io.github.adenkushnir.datebook.WIDGET_SHRINK"
+private const val SAMSUNG_SHRINK = "hsResizeRatio"  // how much Samsung's home screen shrinks widgets
 private const val OPEN_SHARE = 0.66f  // the card opens to about two thirds of the screen
 private val CARD_SHAPE = RoundedCornerShape(26.dp)
 private val INK = Color(0xFFEEF5FF)
@@ -126,10 +129,25 @@ private val WARN_CHIP = Brush.linearGradient(listOf(Color(0xFFE88A12), Color(0xF
 private val TICKED = Brush.linearGradient(listOf(Color(0xFF46B52A), Color(0xFF2E8F16)))
 private val saving = CoroutineScope(SupervisorJob() + Dispatchers.IO)  // ticks are saved even after the card closes
 
-// The intent that opens the card
-private fun cardIntent(context: Context): Intent {
+// The intent that opens the card, with how much the home screen shrinks the widget (1 when it doesn't)
+private fun cardIntent(context: Context, shrink: Float = 1f): Intent {
     return Intent(context, ListsCardActivity::class.java).setData(Uri.parse("datebook://lists-card"))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(EXTRA_SHRINK, shrink)
+}
+
+// Where the card sits on the screen (pixels)
+data class CardSpot(val left: Float, val top: Float, val width: Float, val height: Float)
+
+// Where the widget really shows, from where Android says it is: Samsung's home screen draws widgets smaller than
+// their size (shrink, like 0.83) without saying so in the bounds; and the card never runs past the screen's edge
+// (then it keeps the widget's left gap on the right too)
+fun cardSpot(left: Int, top: Int, width: Int, height: Int, shrink: Float, screenWidth: Int, margin: Float): CardSpot {
+    val shown = width * shrink.coerceIn(0.3f, 1f)
+    val gap = left.toFloat().coerceIn(margin, screenWidth / 4f)
+    val fits = left >= 0 && left + shown <= screenWidth
+    val cardLeft = if (fits) left.toFloat() else gap
+    val cardWidth = if (fits) shown else screenWidth - gap * 2
+    return CardSpot(cardLeft, top.toFloat(), cardWidth, height * cardWidth / width)
 }
 
 // The 4 by 1 widget's tap through Glance: opens the card, but without where the widget sits (the card then opens at
@@ -142,7 +160,8 @@ internal fun openListsCard(context: Context): Action {
 // changed, so Android can add where the widget sits on the screen and the card grows from there
 @Composable
 internal fun ListsCardTapSpot(context: Context) {
-    val tap = PendingIntent.getActivity(context, TAP_REQUEST, cardIntent(context),
+    val shrink = (LocalAppWidgetOptions.current.get(SAMSUNG_SHRINK) as? Number)?.toFloat() ?: 1f  // One UI only
+    val tap = PendingIntent.getActivity(context, TAP_REQUEST, cardIntent(context, shrink),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
     val views = RemoteViews(context.packageName, R.layout.w_tap_spot)
     views.setOnClickPendingIntent(R.id.w_tap_spot, tap)
@@ -164,9 +183,10 @@ class ListsCardActivity : ComponentActivity() {
             window.attributes = window.attributes.apply { blurBehindRadius = BLUR_PX }
         }
         val widget = intent.sourceBounds
+        val shrink = intent.getFloatExtra(EXTRA_SHRINK, 1f)
         setContent {
             DatebookTheme {
-                ListsCard(widget) { finish() }
+                ListsCard(widget, shrink) { finish() }
             }
         }
     }
@@ -226,7 +246,7 @@ private fun leftText(count: Int): String {
 // The card: it grows from the widget (down, or up when the widget sits low), shows every list and folds back on a tap
 // outside, Back or Done; ticks wait for Undo, and any still waiting are saved when the card closes
 @Composable
-private fun ListsCard(widget: Rect?, onClose: () -> Unit) {
+private fun ListsCard(widget: Rect?, shrink: Float, onClose: () -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -300,10 +320,13 @@ private fun ListsCard(widget: Rect?, onClose: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().clickable(quiet, null) { close() }) {
         val screenHeight = maxHeight
         val margin = 12.dp
-        val left = with(density) { widget?.left?.toDp() } ?: margin
-        val top = with(density) { widget?.top?.toDp() } ?: 96.dp
-        val width = with(density) { widget?.width()?.toDp() } ?: (maxWidth - margin * 2)
-        val closedHeight = with(density) { widget?.height()?.toDp() } ?: 92.dp
+        val spot = widget?.let {
+            cardSpot(it.left, it.top, it.width(), it.height(), shrink, constraints.maxWidth, with(density) { margin.toPx() })
+        }
+        val left = with(density) { spot?.left?.toDp() } ?: margin
+        val top = with(density) { spot?.top?.toDp() } ?: 96.dp
+        val width = with(density) { spot?.width?.toDp() } ?: (maxWidth - margin * 2)
+        val closedHeight = with(density) { spot?.height?.toDp() } ?: 92.dp
         val shown = sections?.flatMap { it.items }?.filter { saved[keyOf(it)] != true }.orEmpty()
         val wanted = if (sections != null && shown.isEmpty()) 300.dp else screenHeight * OPEN_SHARE
         val bottomBar = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
