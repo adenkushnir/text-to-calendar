@@ -238,15 +238,21 @@ fun MoodDesigner(name: String, onDone: () -> Unit) {
             }
             chatId = json.path("chat").asText("")
             touched.add(target)
-            val words = json.path("reply").asText("") +
-                if (json.path("done").asBoolean(false)) " Tap Save to keep it." else ""
-            lines.add(ChatLine(false, words, json.path("choices").map { it.asText() }))
+            val savedAs = json.path("saved").asText("")
+            lines.add(ChatLine(false, json.path("reply").asText(""), json.path("choices").map { it.asText() }))
             val look = json.path("look")
 
             // The chat's look fills in the controls (it's already on the lights); a saved mood keeps its name
             if (look.isObject) {
                 val shown = moodOf(look)
-                mood = shown.copy(name = original?.name ?: shown.name)
+                mood = shown.copy(name = savedAs.ifBlank { original?.name ?: shown.name })
+            }
+
+            // Saved in the chat: it's now the mood being edited, and leaving keeps the lights as saved
+            if (savedAs.isNotBlank()) {
+                original = mood.copy(name = savedAs)
+                NestorLink.tool(context, "lights_status", emptyMap())?.let { before = lightsBefore(it) }
+                MoodEvents.changed(context, MOODS_CHANGED)
             }
         }
     }
@@ -452,7 +458,8 @@ private fun MoodChat(lines: List<ChatLine>, busy: Boolean, modifier: Modifier, s
                     DatebookCard {
                         Text("Design it by chatting", fontWeight = FontWeight.SemiBold)
                         Muted("Say what it's for, like \"a cozy rainy evening\". Nestor asks a few quick questions, " +
-                            "then shows looks on your lights. Tap Save when you like one.")
+                            "then shows looks on your lights. Tap Save when you like one. It can do anything else " +
+                            "with the lights too: \"living room off\", \"play Movie Time\", \"rename that one\".")
                     }
                 }
             }
