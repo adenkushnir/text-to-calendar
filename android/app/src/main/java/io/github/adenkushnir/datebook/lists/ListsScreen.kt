@@ -1,7 +1,8 @@
-// The Lists tab: a segmented glass bar switching between To do (tick boxes, crossed-off ones struck through for the
-// day, and Add a to-do with an optional day), Packages (with Track, Order and Got it), Due soon
-// (assignments due in the next 5 days, with Done), Trips (bookings grouped by destination, each with its Booking link)
-// and Bills (with Pay and Paid); a link button reads "+ Link" until there's a link, and press-and-hold changes it
+// The Lists tab: a segmented glass bar (icons, the open list also named) switching between To do (tick boxes,
+// crossed-off ones struck through for the day, and Add a to-do with an optional day), Packages (with Track, Order and
+// Got it), Due soon (assignments due in the next 5 days, with Done), Trips (bookings grouped by destination, each with
+// its Booking link), Bills (with Pay and Paid) and Moods (the lights' saved moods, played and designed here); a link
+// button reads "+ Link" until there's a link, and press-and-hold changes it
 package io.github.adenkushnir.datebook.lists
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -51,6 +52,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextDecoration
 import io.github.adenkushnir.datebook.followups.assignmentDue
+import io.github.adenkushnir.datebook.moods.MoodsList
 import io.github.adenkushnir.datebook.pipeline.DELIBERATE_APP
 import io.github.adenkushnir.datebook.tracking.trackLinkFor
 import io.github.adenkushnir.datebook.ui.DatebookIcons
@@ -65,6 +67,7 @@ const val LIST_PACKAGES = "packages"
 const val LIST_DUE = "due"
 const val LIST_TRIPS = "trips"
 const val LIST_BILLS = "bills"
+const val LIST_MOODS = "moods"
 const val DUE_DAYS = 5L  // Due soon shows the next 5 days
 private val LIST_SEGMENTS = listOf(
     Segment(LIST_TODO, DatebookIcons.Check, "To do"),
@@ -72,6 +75,7 @@ private val LIST_SEGMENTS = listOf(
     Segment(LIST_DUE, DatebookIcons.Book, "Due soon"),
     Segment(LIST_TRIPS, DatebookIcons.Plane, "Trips"),
     Segment(LIST_BILLS, DatebookIcons.Receipt, "Bills"),
+    Segment(LIST_MOODS, DatebookIcons.Bulb, "Moods"),
 )
 
 // What the Lists tab shows and what its buttons do
@@ -103,10 +107,10 @@ class ListsActions(
 // What's being given a link: its name, the link it has now, and where to save it
 private class LinkTarget(val name: String, val link: String, val save: (String) -> Unit)
 
-// Show the Lists tab: the bar, then the chosen list
+// Show the Lists tab: the bar, then the chosen list; onDesignMood opens the mood designer for a mood ("" for a new one)
 @Composable
 fun ListsScreen(selected: String, onSelect: (String) -> Unit, content: ListsContent, actions: ListsActions,
-    onSettings: (() -> Unit)? = null) {
+    onSettings: (() -> Unit)? = null, onDesignMood: (String) -> Unit = {}) {
     var editing by remember { mutableStateOf<LinkTarget?>(null) }
     val edit: (String, String, (String) -> Unit) -> Unit = { name, link, save -> editing = LinkTarget(name, link, save) }
     Column(Modifier.fillMaxSize()) {  // see-through, so the scene behind shows
@@ -115,7 +119,7 @@ fun ListsScreen(selected: String, onSelect: (String) -> Unit, content: ListsCont
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SegmentedBar(LIST_SEGMENTS, selected, onSelect)
+            SegmentedBar(LIST_SEGMENTS, selected, onSelect, nameOnlyPicked = true)
 
             // Show the chosen list
             when (selected) {
@@ -123,6 +127,7 @@ fun ListsScreen(selected: String, onSelect: (String) -> Unit, content: ListsCont
                 LIST_TRIPS -> Trips(content.trips, content.travel, actions, edit)
                 LIST_BILLS -> Bills(content.bills, content.today, actions, edit)
                 LIST_TODO -> Todos(content.todos, actions)
+                LIST_MOODS -> MoodsList(onDesignMood)
                 else -> Packages(content.packages, content.noDay, content.today, actions, edit)
             }
         }

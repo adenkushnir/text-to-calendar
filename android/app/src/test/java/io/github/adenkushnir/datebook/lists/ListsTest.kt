@@ -2,6 +2,7 @@
 // rows and buttons, and the tab bar
 package io.github.adenkushnir.datebook.lists
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.adenkushnir.datebook.data.FollowUp
@@ -95,7 +96,7 @@ class ListsTest {
         compose.onNodeWithText("Track").assertExists()
         compose.onNodeWithText("Got it").performClick()
         assertEquals(listOf("got 8"), done)
-        compose.onNodeWithText("Due soon").performClick()
+        compose.onNodeWithContentDescription("Due soon").performClick()  // lists not open show just their icon
         assertEquals(LIST_DUE, shown)
     }
 

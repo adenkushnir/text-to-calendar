@@ -50,6 +50,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import io.github.adenkushnir.datebook.moods.MoodDesigner
 import androidx.work.ExistingWorkPolicy
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -287,6 +288,7 @@ const val ROUTE_SETTINGS_LOOK = "settings/look"
 const val ROUTE_SETTINGS_SCHOOL = "settings/school"
 const val ROUTE_SETTINGS_FENCING = "settings/fencing"
 const val ROUTE_SETTINGS_NESTOR = "settings/nestor"
+const val ROUTE_MOOD_DESIGNER = "moods/design?name={name}"
 private const val TICK_MILLIS = 30_000L  // how often Home moves "now" on
 private val MAIN_TABS = listOf(TabItem(ROUTE_HOME, DatebookIcons.Home, "Home"),
     TabItem(ROUTE_LISTS, DatebookIcons.List, "Lists"), TabItem(ROUTE_NOTES, DatebookIcons.Note, "Notes"),
@@ -614,8 +616,15 @@ class MainActivity : ComponentActivity() {
                 )
                 Tabbed(ROUTE_LISTS, openTab) {
                     ListsScreen(listShown, { listShown = it }, content, listActions,
-                        onSettings = { nav.navigate(ROUTE_SETTINGS) })
+                        onSettings = { nav.navigate(ROUTE_SETTINGS) },
+                        onDesignMood = { name -> nav.navigate("moods/design?name=${Uri.encode(name)}") })
                 }
+            }
+            composable(ROUTE_MOOD_DESIGNER, arguments = listOf(navArgument("name") {
+                type = NavType.StringType
+                defaultValue = ""
+            })) { entry ->
+                MoodDesigner(entry.arguments?.getString("name").orEmpty(), onDone = { nav.popBackStack() })
             }
             composable(ROUTE_NOTES) {
                 val remindersFlow = remember { graph.dao.watchReminders() }
