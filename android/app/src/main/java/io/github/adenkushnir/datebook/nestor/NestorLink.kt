@@ -46,6 +46,7 @@ import io.github.adenkushnir.datebook.lists.tripsOf
 import io.github.adenkushnir.datebook.pipeline.ApiKeyStore
 import io.github.adenkushnir.datebook.prompts.ignoreSuggestion
 import io.github.adenkushnir.datebook.widgets.updateWidgets
+import io.github.adenkushnir.datebook.widgets.refreshLightsWidget
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
@@ -163,6 +164,7 @@ object NestorLink {
             found.collectLatest { address ->
                 Log.i(TAG, "nestor: ${if (address == null) "not found" else "found at $address"}")
                 state.value = state.value.copy(address = address)
+                runCatching { refreshLightsWidget(appContext) }  // the lights widget shows home or away
 
                 // Remember it, so it's found straight away next time
                 if (address != null) {
@@ -195,6 +197,17 @@ object NestorLink {
     // received)
     fun refreshSoon() {
         refresh.value += 1
+    }
+
+    // Run one of Nestor's tools (like lights_status or set_lights) and return its result, or null when Datebook
+    // isn't paired, Nestor isn't on this Wi-Fi (tried at its last address when the link hasn't found it), or the
+    // tool failed
+    suspend fun tool(context: Context, name: String, input: Map<String, Any>): String? {
+        val settings = NestorSettings(context)
+        val token = settings.token() ?: return null
+        val address = state.value.address ?: settings.lastAddress()?.takeIf { isNestorAt(it) } ?: return null
+        val reply = call(address, "POST", "/tools/$name", token, MAPPER.writeValueAsString(input)) ?: return null
+        return runCatching { MAPPER.readTree(reply).path("result").asText("") }.getOrNull()
     }
 
     // Nestor's address as it's found and lost on the Wi-Fi (null when it isn't there); only home addresses count

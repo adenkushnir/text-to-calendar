@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget button: the glossy aqua gel pill (All on or off, Pick a trip, Pair with Nestor) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient android:angle="315" android:startColor="#F2259BE8" android:endColor="#EB1CC3D6" />
+            <stroke android:width="1dp" android:color="#59FFFFFF" />
+        </shape>
+    </item>
+    <item android:bottom="20dp" android:left="1dp" android:right="1dp" android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:topLeftRadius="19dp" android:topRightRadius="19dp" />
+            <gradient android:angle="270" android:startColor="#73FFFFFF" android:endColor="#14FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

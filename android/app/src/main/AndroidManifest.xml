@@ -73,7 +73,7 @@
         <receiver
             android:name=".followups.FollowUpReceiver"
             android:exported="false" />
-        <!-- The Next trains and Lists at a glance home-screen widgets -->
+        <!-- The Next trains, Lists at a glance and Lights home-screen widgets -->
         <receiver
             android:name=".widgets.TrainsWidgetReceiver"
             android:exported="true"
@@ -95,6 +95,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/lists_widget" />
+        </receiver>
+        <receiver
+            android:name=".widgets.LightsWidgetReceiver"
+            android:exported="true"
+            android:label="Lights">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lights_widget" />
         </receiver>
         <!-- Handles the travel-mode buttons on leave-by alerts in the background -->
         <receiver

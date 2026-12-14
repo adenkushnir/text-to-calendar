@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The trains widget: 4 by 2 cells, resizable, redrawn by Datebook's own jobs rather than on a timer -->
+<!-- The trains widget: 4 by 2 cells, resizable down to 2 by 2 or 4 by 1, redrawn by Datebook's own jobs rather than on a timer -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp"
     android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"

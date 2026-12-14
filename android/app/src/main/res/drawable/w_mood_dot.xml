@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget mood dot: the four colours a mood drifts through -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient android:type="sweep" android:startColor="#FFFF4D4D" android:centerColor="#FF4DD96B" android:endColor="#FF4D8DFF" />
+</shape>
