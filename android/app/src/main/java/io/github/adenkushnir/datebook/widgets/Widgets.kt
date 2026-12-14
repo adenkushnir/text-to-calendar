@@ -485,19 +485,26 @@ private fun ListChip(chip: String) {
 @Composable
 private fun ListsContent(face: ListsFace, opens: Map<String, Action>, openLists: Action) {
     val size = LocalSize.current
-    Box(GlanceModifier.fillMaxSize().clickable(openLists)) {
+    val shape = shapeFor(size.width.value, size.height.value)
+    val tap = if (shape == WidgetShape.STRIP) openListsCard(LocalContext.current) else openLists  // 4x1 opens up
+    Box(GlanceModifier.fillMaxSize().clickable(tap)) {
         SceneFill(Scene.DEW, face.light, SceneStyle(frosted = true, glass = glassColour(face.light, 0.78f)))
 
         // Nothing to show, or the layout for the size
         if (face.rows.isEmpty()) {
             AllClear()
         } else {
-            when (shapeFor(size.width.value, size.height.value)) {
+            when (shape) {
                 WidgetShape.SMALL -> ListsSmall(face.rows, opens)
-                WidgetShape.STRIP -> ListsStrip(face.rows, opens)
+                WidgetShape.STRIP -> ListsStrip(face.rows, tap)
                 WidgetShape.WIDE -> ListsRows(face.rows, opens, big = false)
                 WidgetShape.BIG -> ListsRows(face.rows, opens, big = true)
             }
+        }
+
+        // At 4 by 1, a spot on top that opens the card from where the widget sits
+        if (shape == WidgetShape.STRIP) {
+            ListsCardTapSpot(LocalContext.current)
         }
     }
 }
@@ -570,13 +577,13 @@ private fun ListsSmall(rows: List<GlanceRow>, opens: Map<String, Action>) {
     }
 }
 
-// 4 by 1: the most urgent row, and how many more are on the lists
+// 4 by 1: the most urgent row, and how many more are on the lists; a tap opens every list over the home screen
 @Composable
-private fun ListsStrip(rows: List<GlanceRow>, opens: Map<String, Action>) {
+private fun ListsStrip(rows: List<GlanceRow>, openCard: Action) {
     val row = rows.firstOrNull { isUrgentChip(it.chip) } ?: rows.first()
     val (icon, colour) = listIcon(row.list)
     val more = rows.size - 1
-    Row(GlanceModifier.fillMaxSize().padding(horizontal = 16.dp).clickable(opens.getValue(row.list)),
+    Row(GlanceModifier.fillMaxSize().padding(horizontal = 16.dp).clickable(openCard),
         verticalAlignment = Alignment.CenterVertically) {
         GlassTile(icon, colour, 44)
         Spacer(GlanceModifier.width(12.dp))

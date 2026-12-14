@@ -1,4 +1,5 @@
-// Tests for the Lists at a glance widget's rows: packages, the next bill and the next assignment, and empty lists
+// Tests for the Lists at a glance widget's rows: packages, the next bill and the next assignment, and empty lists;
+// and the opened card's lists
 package io.github.adenkushnir.datebook.widgets
 import io.github.adenkushnir.datebook.data.FollowUp
 import io.github.adenkushnir.datebook.data.KIND_ASSIGNMENT
@@ -80,5 +81,21 @@ class WidgetRowsTest {
         assertTrue(late.sub, late.sub.contains("Thu Nov 5"))
         val overdue = glanceRows(emptyList(), listOf(bill.copy(date = "2037-11-05")), emptyList(), today).single()
         assertEquals("Overdue", overdue.chip)
+    }
+
+    // The opened card shows every thing by list, soonest first, leaves out empty lists and says what a tick did
+    @Test
+    fun openedCard() {
+        val packages = listOf(parcel(2, "Phone case", "2037-11-17"), parcel(3, "UPS headphones", "2037-11-05"))
+        val rent = bill.copy(id = 4, title = "Rent", date = "2037-12-01", amount = "$1,450")
+        val sections = openSections(packages, listOf(rent, bill), emptyList(), today)
+        assertEquals(listOf(LIST_PACKAGES, LIST_BILLS), sections.map { it.list })
+        assertEquals(listOf("UPS headphones", "Phone case"), sections[0].items.map { it.main })
+        assertEquals("Late", sections[0].items[0].chip)
+        assertEquals(OpenItem(1, LIST_BILLS, "Phone bill · $45", "Due Fri Nov 20", "in 10 days"),
+            sections[1].items[0])
+        assertEquals("UPS headphones marked received", tickedText(sections[0].items[0]))
+        assertEquals("Rent marked paid", tickedText(sections[1].items[1]))
+        assertEquals(emptyList<OpenSection>(), openSections(emptyList(), emptyList(), emptyList(), today))
     }
 }

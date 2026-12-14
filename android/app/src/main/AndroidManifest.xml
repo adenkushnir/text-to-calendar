@@ -49,6 +49,13 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Long-press "Add to calendar" on selected text, and Share → Datebook for text and pictures; shows a bottom
              sheet over the app you were in -->
+        <!-- The Lists widget opened up over the home screen -->
+        <activity
+            android:name=".widgets.ListsCardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Datebook.Sheet" />
         <activity
             android:name=".share.ShareActivity"
             android:exported="true"
