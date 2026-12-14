@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget card: the group of lights that colours and moods go to, with a sky-blue edge -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="16dp" />
+    <solid android:color="#0FFFFFFF" />
+    <stroke android:width="2dp" android:color="#D99FD8FF" />
+</shape>

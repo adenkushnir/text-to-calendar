@@ -70,4 +70,15 @@ class WidgetRowsTest {
         val only = glanceRows(listOf(parcel(2, "Amazon delivery", "")), emptyList(), emptyList(), today).single()
         assertEquals(GlanceRow(LIST_PACKAGES, "1 package on the way", "Amazon delivery · arriving soon", "Soon"), only)
     }
+
+    // A late package's chip says Late, not Overdue (that's for bills), and its line says when it was expected
+    @Test
+    fun latePackage() {
+        val late = glanceRows(listOf(parcel(2, "UPS headphones", "2037-11-05")), emptyList(), emptyList(), today)
+            .single()
+        assertEquals("Late", late.chip)
+        assertTrue(late.sub, late.sub.contains("Thu Nov 5"))
+        val overdue = glanceRows(emptyList(), listOf(bill.copy(date = "2037-11-05")), emptyList(), today).single()
+        assertEquals("Overdue", overdue.chip)
+    }
 }
