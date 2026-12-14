@@ -8,7 +8,7 @@ picked in Settings → Calendars) with its title, time, full address and notes s
 in your calendar app. Nothing is saved until you tap Add, and Datebook never deletes anything.
 
 Datebook started as a Python script running in Termux (see [Legacy](#legacy-the-termux-script-v020) at the end).
-It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.3.0.
+It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.4.0.
 
 ## What it does
 
@@ -60,8 +60,10 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
   and "Made in Deliberate"; tell Deliberate "that's not a trip" to take one out. The wall's Trips list shows them too.
 - **Notes:** notes and reminders. A reminder is a notification at a time, typed in Datebook or sent in a text
   ("remind me to call the dentist tomorrow at 9").
-- **Widgets:** Next trains (the train that just left and the next 3; tapping a train opens the NJ Transit app) and
-  Lists at a glance. They use your wallpaper's colours.
+- **Widgets:** in Datebook's glass look, each on its own scene that follows the time of day. Next trains (the train
+  that just left and the next 3; tapping a train opens the NJ Transit app), Lists at a glance (at 4×1, a tap opens
+  every package, bill and assignment over the home screen, where you can tick them off) and Lights (power, brightness,
+  colour and moods for each group of Nestor's lights).
 - **Quiet notifications:** an 8 AM summary on days with events, a Friday week ahead, and the evening before, what to
   bring ("Bring: cleats, $20") and a heads-up when an outdoor plan looks rainy or cold.
 - **Problem alerts:** one quiet notification (and a banner on Home) if your Claude key stops working, Claude keeps
@@ -112,7 +114,7 @@ finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:
 
 Datebook needs Android 10 or newer.
 
-1. Download `datebook-1.3.0.apk` from the [latest release](https://github.com/adenkushnir/text-to-calendar/releases/latest)
+1. Download `datebook-1.4.0.apk` from the [latest release](https://github.com/adenkushnir/text-to-calendar/releases/latest)
    on your phone.
 2. Open it and allow your browser or Files app to install apps when Android asks.
 3. Open Datebook and follow the six setup pages:
