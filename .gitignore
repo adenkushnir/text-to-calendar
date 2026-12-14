@@ -29,6 +29,8 @@ android/app/build/
 android/local.properties
 android/.idea/
 android/captures/
+# Samsung's Health Data SDK: its license doesn't allow sharing it here, so each PC downloads it into app/libs
+android/app/libs/*.aar
 *.iml
 # Android signing keys must never be committed
 *.jks

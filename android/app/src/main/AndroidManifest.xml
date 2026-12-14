@@ -22,6 +22,8 @@
         <package android:name="com.discord" />
         <package android:name="com.google.android.gm" />
         <package android:name="com.njtransit.njtapp" />
+        <!-- Samsung Health, which the Daily briefing reads and opens -->
+        <package android:name="com.sec.android.app.shealth" />
     </queries>
     <application
         android:allowBackup="false"
@@ -52,6 +54,13 @@
         <!-- The Lists widget opened up over the home screen -->
         <activity
             android:name=".widgets.ListsCardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Datebook.Sheet" />
+        <!-- The Daily briefing widget opened up over the home screen -->
+        <activity
+            android:name=".widgets.BriefingCardActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
@@ -113,6 +122,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/lights_widget" />
+        </receiver>
+        <receiver
+            android:name=".widgets.BriefingWidgetReceiver"
+            android:exported="true"
+            android:label="Daily briefing">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/briefing_widget" />
         </receiver>
         <!-- Handles the travel-mode buttons on leave-by alerts in the background -->
         <receiver

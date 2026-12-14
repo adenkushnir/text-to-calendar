@@ -12,6 +12,8 @@ SIZE = "2K"
 VERSIONS = 3  # versions of each picture
 OUT_FOLDER = Path(__file__).parent / "john-buddy" / "candidates"
 LEDGER = OUT_FOLDER / "ledger.json"
+APP_PICTURES = Path(__file__).parent.parent / "android" / "app" / "src" / "main" / "res" / "drawable-nodpi"
+APP_WIDTH = 1200  # pixels across in the app, enough for the card on a sharp phone screen
 JOHN_FOLDER = Path("C:/Vibes/Google Home/data")  # Nestor's John pictures (the hare in the grey suit), on white
 JOHN_SOURCES = [JOHN_FOLDER / "office-scenes" / "hare-seated-suit.png", JOHN_FOLDER / "wall-scenes" / "hare-watch.png"]
 STYLE = (
@@ -180,10 +182,41 @@ def run_times(ledger, picks):
         for time, light in TIMES.items():
             make_one(ledger, f"john-{mood}-{time}", TIME_PROMPT.format(time=light), [source])
 
-# Run what was asked for: "rooms", "moods <room>", "times <mood>=<version> ...", or "plan [room]" to only list it
+# Shrink every mood at every time into the app as WebP (john_good_midday.webp and so on); needs no key
+def export_to_app():
+    from PIL import Image
+    times = ["morning", *TIMES]
+    missing = []
+
+    # Every mood at every time of day
+    for mood in MOODS:
+        # Each time's picture, if it has been made
+        for time in times:
+            source = OUT_FOLDER / f"john-{mood}-{time}.png"
+
+            # Note missing pictures and go on
+            if not source.exists():
+                missing.append(source.name)
+                continue
+            picture = Image.open(source).convert("RGB")
+            picture = picture.resize((APP_WIDTH, round(picture.height * APP_WIDTH / picture.width)), Image.LANCZOS)
+            picture.save(APP_PICTURES / f"john_{mood}_{time}.webp", "WEBP", quality=80, method=6)
+    print(f"Exported {len(MOODS) * len(times) - len(missing)} pictures to {APP_PICTURES}")
+
+    # Say what's still to be made
+    if missing:
+        print(f"Missing: {', '.join(missing)}")
+
+# Run what was asked for: "rooms", "moods <room>", "times <mood>=<version> ...", "export" to put them in the app, or
+# "plan [room]" to only list it
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "plan"
     plan_only = mode == "plan"
+
+    # Exporting only shrinks pictures already made
+    if mode == "export":
+        export_to_app()
+        return
 
     # The key has to be in the environment to make pictures
     if not plan_only and not os.environ.get("GEMINI_API_KEY"):
@@ -210,7 +243,7 @@ def main():
         print(f"  Then {len(MOODS) * len(TIMES)} relit pictures, one per mood and time, once the moods are picked")
         ledger["planned"] += len(MOODS) * len(TIMES)
     else:
-        print("Modes: rooms, moods <room>, times <mood>=<version> ..., plan [room] (list only, no key needed)")
+        print("Modes: rooms, moods <room>, times <mood>=<version> ..., export, plan [room] (list only, no key needed)")
         sys.exit(1)
 
     # Say what a real run would cost, or what this run has cost

@@ -34,6 +34,10 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 }
+// Samsung's Health Data SDK can't be shared in this public repo, so it's only used when its file is in app/libs;
+// without it a stand-in builds that says Samsung Health isn't available
+val samsungHealth = fileTree("libs") { include("samsung-health-data-api*.aar") }
+android.sourceSets.getByName("main").kotlin.srcDir(if (samsungHealth.isEmpty) "src/nohealth/java" else "src/samsung/java")
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -59,6 +63,13 @@ dependencies {
     implementation(libs.haze.blur)
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
+
+    // Samsung Health's SDK and the libraries it needs, when its file is there
+    if (!samsungHealth.isEmpty) {
+        implementation(samsungHealth)
+        implementation(libs.gson)
+        implementation(libs.kotlin.parcelize.runtime)
+    }
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.junit)

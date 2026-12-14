@@ -64,6 +64,11 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
   that just left and the next 3; tapping a train opens the NJ Transit app), Lists at a glance (at 4×1, a tap opens
   every package, bill and assignment over the home screen, where you can tick them off) and Lights (power, brightness,
   colour and moods for each group of Nestor's lights).
+- **Daily briefing** (a 2×2 widget): last night's sleep score, today's energy score and steps from Samsung Health as
+  three rings. A tap opens the briefing over the home screen: a line from Claude about your day (written once each
+  morning when your sleep is in, and again if a weather alert starts), your sleep, John in his apartment showing how
+  much energy you have (with the time of day outside his window), the weather, any severe weather alert from the US
+  weather service, and today's plans. The widget shows the numbers from the last time you opened it.
 - **Quiet notifications:** an 8 AM summary on days with events, a Friday week ahead, and the evening before, what to
   bring ("Bring: cleats, $20") and a heads-up when an outdoor plan looks rainy or cold.
 - **Problem alerts:** one quiet notification (and a banner on Home) if your Claude key stops working, Claude keeps
@@ -139,6 +144,7 @@ Datebook has no server. Everything runs on your phone with your own keys, stored
 | AeroDataBox key (optional) | Live flight times, delays and gates | RapidAPI, free Basic plan |
 | NJ Transit account (optional) | Live trains | [developer.njtransit.com](https://developer.njtransit.com) (RailData and GTFS-RAIL) |
 | Gmail (optional) | Plans from email | Sign in from Settings → Gmail |
+| Samsung Health (optional) | The Daily briefing's sleep, energy and steps | Turn on developer mode (see Development) |
 
 If you restrict your Maps key to Android apps, use the package name `io.github.adenkushnir.datebook` and the release
 certificate's SHA-1:
@@ -166,7 +172,10 @@ accounts added as testers, and signing in lapses about once a week (Datebook rem
 - With Nestor paired, your plans, lists, notes, reminders, the next 14 days of calendar events and this week's men's
   foil go to Nestor on your home Wi-Fi only, never over the internet.
 - Other services only get what they need: place names (Google Maps), flight numbers and dates (AeroDataBox), station
-  codes (NJ Transit), and your rough location for the weather ([Open-Meteo](https://open-meteo.com), no account).
+  codes (NJ Transit), and your rough location for the weather ([Open-Meteo](https://open-meteo.com), no account)
+  and weather alerts ([the US weather service](https://www.weather.gov/documentation/services-web-api), no account).
+- The Daily briefing's summary sends Claude your sleep and energy scores, steps, the weather and today's plan titles
+  and times. Samsung Health data is only read, never changed.
 - Rutgers bus timetables and live times are only downloaded (from TripShot); nothing about you is sent.
 
 ## Known limits
@@ -186,6 +195,12 @@ cd android
 ```
 
 GitHub Actions runs the unit tests and builds the debug app on every pull request.
+
+**Samsung Health** (for the Daily briefing): Samsung's Health Data SDK can't be shared in this repo. Download it
+from [Samsung's developer site](https://developer.samsung.com/health/data/overview.html) and put the `.aar` file in
+`android/app/libs/` (Git ignores it). Without it the app still builds, and the briefing says Samsung Health isn't in
+this build. On the phone, turn on developer mode: Samsung Health → ⋮ → Settings → About Samsung Health, tap the
+version 10 times, then Developer mode → turn on **Developer Mode for Data Read**. The SDK doesn't run on emulators.
 
 Debug builds have a **Pretend a text arrived** box in Settings → About, and adb commands that run things now instead
 of waiting for their time:
