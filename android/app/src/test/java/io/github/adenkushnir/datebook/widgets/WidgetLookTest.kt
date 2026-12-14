@@ -107,4 +107,16 @@ class WidgetLookTest {
         assertEquals(mapOf("lights" to ALL_LIGHTS, "power" to "off", "color" to "", "white_kelvin" to 0,
             "brightness" to 0), setLightsInput(ALL_LIGHTS, "off"))
     }
+
+    // The card sits where the widget really shows: shrunk on Samsung, as given elsewhere, never past the screen
+    @Test
+    fun cardFitsTheScreen() {
+        assertEquals(CardSpot(94f, 2159f, 1254f, 303f), cardSpot(94, 2159, 1505, 364, 0.8333f, 1440, 42f).let {
+            CardSpot(it.left, it.top, Math.round(it.width).toFloat(), Math.round(it.height).toFloat())
+        })
+        assertEquals(CardSpot(50f, 966f, 981f, 261f), cardSpot(50, 966, 981, 261, 1f, 1080, 32f))
+        val unknown = cardSpot(94, 2159, 1504, 363, 1f, 1440, 42f)
+        assertEquals(94f, unknown.left)
+        assertEquals(1440f - 94f * 2, unknown.width)
+    }
 }

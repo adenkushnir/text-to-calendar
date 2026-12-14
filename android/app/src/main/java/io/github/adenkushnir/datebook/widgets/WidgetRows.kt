@@ -1,6 +1,6 @@
 // What the Lists at a glance widget says: one row for packages on the way, one for the next bill and one for the next
-// assignment, each left out when its list is empty; how big the widgets' text is at their size; and when the trains
-// widget next loads
+// assignment, each left out when its list is empty, and every thing by list when it's opened up; how big the
+// widgets' text is at their size; and when the trains widget next loads
 package io.github.adenkushnir.datebook.widgets
 import io.github.adenkushnir.datebook.data.FollowUp
 import io.github.adenkushnir.datebook.data.Suggestion
@@ -94,4 +94,41 @@ fun glanceRows(packages: List<Suggestion>, bills: List<FollowUp>, assignments: L
             chipFor(assignment.date, today, "Soon")))
     }
     return rows
+}
+
+// One thing in the opened Lists card: its id, the list it's on, its words, the line under them and its chip
+data class OpenItem(val id: Long, val list: String, val main: String, val sub: String, val chip: String)
+
+// One list in the opened Lists card: the list, its heading and its things, soonest first
+data class OpenSection(val list: String, val name: String, val items: List<OpenItem>)
+
+// Every package on the way, open bill and open assignment for the opened Lists card, as sections (an empty list is
+// left out); a package past its day is Late, a bill past its day Overdue
+fun openSections(packages: List<Suggestion>, bills: List<FollowUp>, assignments: List<FollowUp>, today: LocalDate,
+    noDay: Set<Long> = emptySet()): List<OpenSection> {
+    val parcels = packages.sortedBy { it.start.ifBlank { "9999" } }.map {
+        val known = it.id !in noDay  // false when it only said it shipped
+        OpenItem(it.id, LIST_PACKAGES, it.title, arrivalText(it, known, today),
+            if (known) chipFor(it.start, today, "Soon").replace("Overdue", "Late") else "Soon")
+    }
+    val dues = bills.sortedBy { it.date.ifBlank { "9999" } }.map {
+        val amount = if (it.amount.isBlank()) "" else " · ${it.amount}"  // only when known
+        OpenItem(it.id, LIST_BILLS, it.title + amount, "Due ${followUpDay(it).ifBlank { "soon" }}",
+            chipFor(it.date, today, "Soon"))
+    }
+    val work = assignments.sortedBy { it.date.ifBlank { "9999" } + it.time.ifBlank { "99:99" } }.map {
+        OpenItem(it.id, LIST_DUE, it.title, assignmentDue(it, today), chipFor(it.date, today, "Soon"))
+    }
+    return listOf(OpenSection(LIST_PACKAGES, "Packages", parcels), OpenSection(LIST_BILLS, "Bills", dues),
+        OpenSection(LIST_DUE, "Assignments", work)).filter { it.items.isNotEmpty() }
+}
+
+// What the Undo bar says once a thing is ticked off: received, paid or handed in
+fun tickedText(item: OpenItem): String {
+    // Packages arrive, bills get paid, assignments get handed in
+    return when (item.list) {
+        LIST_PACKAGES -> "${item.main} marked received"
+        LIST_BILLS -> "${item.main.substringBefore(" · ")} marked paid"
+        else -> "${item.main} handed in"
+    }
 }
