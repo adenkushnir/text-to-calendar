@@ -17,6 +17,7 @@ __pycache__/
 venv/
 # Generated background candidates and their spending ledger (large images; only the chosen ones get committed)
 design/backgrounds/candidates/
+design/john-buddy/candidates/
 # Editor files
 .vscode/
 .idea/
