@@ -40,6 +40,22 @@ object DatebookIcons {
         "M5.4 12a6.6 6.6 0 1 0 13.2 0a6.6 6.6 0 1 0 -13.2 0",
         "M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
     )
+    // A light bulb, for the lights' moods
+    val Bulb = icon("bulb", filled = false,
+        "M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z",
+        "M9.5 19h5M10.5 22h3",
+    )
+    // Three dots, for a row's menu
+    val More = icon("more", filled = true,
+        "M5 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z",
+        "M12 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z",
+        "M19 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z",
+    )
+    // Two sliders, for hand controls
+    val Sliders = icon("sliders", filled = false,
+        "M4 7h9M17 7h3M4 17h3M11 17h9",
+        "M15 5v4M9 15v4",
+    )
     // An arrow pointing back
     val Back = icon("back", filled = false,
         "M19 12H5M11 5l-7 7 7 7",

@@ -8,7 +8,7 @@ picked in Settings → Calendars) with its title, time, full address and notes s
 in your calendar app. Nothing is saved until you tap Add, and Datebook never deletes anything.
 
 Datebook started as a Python script running in Termux (see [Legacy](#legacy-the-termux-script-v020) at the end).
-It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.4.0.
+It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.5.0.
 
 ## What it does
 
@@ -63,7 +63,7 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
 - **Widgets:** in Datebook's glass look, each on its own scene that follows the time of day. Next trains (the train
   that just left and the next 3; tapping a train opens the NJ Transit app), Lists at a glance (at 4×1, a tap opens
   every package, bill and assignment over the home screen, where you can tick them off) and Lights (power, brightness,
-  colour and moods for each group of Nestor's lights).
+  colour and moods for each group of Nestor's lights; the moods are the two first ticked in the Moods list).
 - **Daily briefing** (a 2×2 widget): last night's sleep score, today's energy score and steps from Samsung Health as
   three rings. A tap opens the briefing over the home screen: a line from Claude about your day (written once each
   morning when your sleep is in, and again if a weather alert starts), your sleep, John in his apartment showing how
@@ -111,7 +111,14 @@ finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:
 - **What Nestor says:** leave-by alerts, travel changes, reminders and follow-ups, and the evening heads-ups. The
   morning summary, the week ahead and new plans aren't spoken.
 - **What Nestor can ask for:** show a plan's Add to calendar? prompt, ignore a plan, mark a bill, assignment or
-  reminder done, or read a new plan like something you typed. Adding still ends in your calendar app's **Save**.
+  reminder done, or read a new plan like something you typed. Adding still ends in your calendar app's **Save**. It
+  also pings Datebook when the lights or their saved moods change, so the Moods list and Lights widget keep up.
+- **Moods** (Lists → Moods): the lights' saved moods. Pick Wall, Living room or Both at the top; tap a mood to play
+  it there, with Stop, brightness and speed on the Now playing card. Tick moods for the Lights widget (the first two
+  ticked show), and use a mood's ⋯ menu to edit its look, rename it, make it ask for colours, or delete it. **Design a
+  new mood** opens one screen whose changes show live on the lights: name, colours, effect, speed, brightness and a
+  wall animation picked from pattern tiles, or a Chat where Nestor asks a few tap-to-pick questions, then shows
+  looks. Save keeps it; Back without saving puts the lights back.
 - **Away from home** Datebook sends nothing and keeps nothing to send later. The link runs alongside notification
   access, and can be switched off or unpaired in Settings → Nestor.
 
@@ -119,7 +126,7 @@ finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:
 
 Datebook needs Android 10 or newer.
 
-1. Download `datebook-1.4.0.apk` from the [latest release](https://github.com/adenkushnir/text-to-calendar/releases/latest)
+1. Download `datebook-1.5.0.apk` from the [latest release](https://github.com/adenkushnir/text-to-calendar/releases/latest)
    on your phone.
 2. Open it and allow your browser or Files app to install apps when Android asks.
 3. Open Datebook and follow the six setup pages:

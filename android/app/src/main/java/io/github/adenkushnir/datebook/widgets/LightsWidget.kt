@@ -52,6 +52,8 @@ import androidx.glance.unit.ColorProvider
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import io.github.adenkushnir.datebook.R
+import io.github.adenkushnir.datebook.moods.MoodPicks
+import io.github.adenkushnir.datebook.moods.widgetMoods
 import io.github.adenkushnir.datebook.ROUTE_SETTINGS_NESTOR
 import io.github.adenkushnir.datebook.nestor.NestorLink
 import io.github.adenkushnir.datebook.nestor.NestorSettings
@@ -120,21 +122,30 @@ suspend fun loadLights(context: Context): LightsFace {
     val store = LightsStore(context)
     val light = lightNow(context)
 
+    val ticked = MoodPicks(context).ticked()
+
     // Not paired: nothing to ask Nestor
     if (NestorSettings(context).token() == null) {
-        return LightsFace(LightsView.UNPAIRED, store.groups(), store.moods(), store.picked(store.groups()), light)
+        return LightsFace(LightsView.UNPAIRED, store.groups(), forWidget(store.moods(), ticked),
+            store.picked(store.groups()), light)
     }
     val status = NestorLink.tool(context, "lights_status", emptyMap())
 
     // Nestor isn't there: away from home (or it's stopped), so show the lights as last seen
     if (status == null) {
-        return LightsFace(LightsView.AWAY, store.groups(), store.moods(), store.picked(store.groups()), light)
+        return LightsFace(LightsView.AWAY, store.groups(), forWidget(store.moods(), ticked),
+            store.picked(store.groups()), light)
     }
     val groups = lightGroups(status).ifEmpty { store.groups() }
     val moods = NestorLink.tool(context, "list_moods", emptyMap())?.let { lightMoods(it) } ?: store.moods()
     store.setGroups(groups)
     store.setMoods(moods)
-    return LightsFace(LightsView.NORMAL, groups, moods, store.picked(groups), light)
+    return LightsFace(LightsView.NORMAL, groups, forWidget(moods, ticked), store.picked(groups), light)
+}
+
+// The moods the widget shows: the ones ticked in the Moods list, in tick order (or the first saved ones)
+private fun forWidget(moods: List<LightMood>, ticked: List<String>): List<LightMood> {
+    return widgetMoods(moods.map { it.name }, ticked).mapNotNull { name -> moods.firstOrNull { it.name == name } }
 }
 
 // Redraw the lights widget with fresh data (when Nestor is found or lost, and after each tap)
@@ -513,7 +524,8 @@ private fun ColourBar(group: LightGroup, live: Boolean, bar: Bitmap?) {
     }
 }
 
-// The saved moods (up to two) for the picked group, and which group colours and moods go to
+// The saved moods (up to two, as ticked in the Moods list) for the picked group, and which group colours and moods
+// go to
 @Composable
 private fun MoodRow(face: LightsFace, picked: LightGroup, live: Boolean) {
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
