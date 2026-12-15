@@ -1,6 +1,6 @@
-// The Daily briefing widget (2 by 2): soft teal-to-violet glass with three nested rings, last night's sleep score
-// (the big number, outer ring), today's energy score (middle ring, coloured for John's mood) and steps (inner ring);
-// it shows the numbers from the last time the card was opened, and a tap opens the card over the home screen
+// The Daily briefing widget (2 by 2): soft teal-to-violet glass with last night's sleep score as the big ring on the
+// left, and today's energy score (coloured for John's mood) and steps as two small rings beside it; it shows the
+// numbers from the last time the card was opened, and a tap opens the card over the home screen
 package io.github.adenkushnir.datebook.widgets
 import android.app.PendingIntent
 import android.content.Context
@@ -127,8 +127,8 @@ private fun BriefingTapSpot(context: Context) {
     AndroidRemoteViews(views, GlanceModifier.fillMaxSize())
 }
 
-// Paint the whole face: the glass, its gloss and edge, the three rings, the moon and the sleep score (a dash before
-// it's in)
+// Paint the whole face: the glass, its gloss and edge, the big sleep ring with its moon and score, and the small
+// energy and steps rings (a dash for a number that isn't in)
 fun briefingFace(context: Context, widthDp: Float, heightDp: Float, face: HealthToday): Bitmap {
     val scale = min(context.resources.displayMetrics.density, FACE_MAX_PX / maxOf(widthDp, heightDp, 1f))
     val width = (widthDp * scale).toInt().coerceAtLeast(1)
@@ -151,29 +151,52 @@ fun briefingFace(context: Context, widthDp: Float, heightDp: Float, face: Health
         strokeWidth = 2 * scale
         color = 0x38FFFFFF
     })
-    val side = min(width, height) * 0.82f  // the outer ring's box, like 140 of a 170 widget
-    val centreX = width / 2f
-    val centreY = height / 2f
-    val unit = side / 60f  // the design's rings are drawn in a 60-wide box
-    val mood = moodFor(face.energy)
-    drawRing(canvas, centreX, centreY, 25 * unit, 4 * unit, SLEEP_RING, ringShare(face.sleep?.score, 100))
-    drawRing(canvas, centreX, centreY, 25 * unit * 100 / 140, 4 * unit * 100 / 140, energyColour(mood),
+    val unit = min(width, height) / 160f  // the design's widget is 160 wide
+    val left = (width - 132 * unit) / 2  // the rings fill 132 of it, centred
+    val middleY = height / 2f
+    val bigX = left + 40 * unit
+    drawRing(canvas, bigX, middleY, 33.3f * unit, 8 * unit, SLEEP_RING, ringShare(face.sleep?.score, 100))
+    val number = bold(24 * unit)
+    val digits = textSize(number)
+    val moonSize = 11 * unit
+    val numberTop = middleY - (digits - moonSize - 3 * unit) / 2  // moon and number together sit in the middle
+    drawMoon(canvas, bigX, numberTop - 3 * unit - moonSize / 2, moonSize)
+    canvas.drawText(face.sleep?.score?.toString() ?: "–", bigX, numberTop + digits, number)
+    val smallX = left + 109 * unit
+    val energyY = middleY - 27 * unit
+    val stepsY = middleY + 27 * unit
+    val smallRadius = 19.2f * unit
+    drawRing(canvas, smallX, energyY, smallRadius, 5.4f * unit, energyColour(moodFor(face.energy)),
         ringShare(face.energy, 100))
-    drawRing(canvas, centreX, centreY, 25 * unit * 68 / 140, 5 * unit * 68 / 140, STEPS_RING,
-        ringShare(face.steps, face.stepsGoal))
-    val number = face.sleep?.score?.toString() ?: "–"
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val energy = bold(15 * unit)
+    canvas.drawText(face.energy?.toString() ?: "–", smallX, energyY + textSize(energy) / 2, energy)
+    drawRing(canvas, smallX, stepsY, smallRadius, 5.4f * unit, STEPS_RING, ringShare(face.steps, face.stepsGoal))
+    drawFootprints(canvas, smallX, stepsY, 16 * unit)
+    return bitmap
+}
+
+// White bold text of a size, centred on where it's drawn
+private fun bold(size: Float): Paint {
+    return Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = WHITE
-        textSize = side * 24 / 140
+        textSize = size
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
-    val moonSize = side * 11 / 140
-    val digits = textSize(text)
-    val numberTop = centreY - digits * 0.3f  // the number sits a little low so the moon fits above it
-    drawMoon(canvas, centreX, numberTop - side * 4 / 140 - moonSize / 2, moonSize)
-    canvas.drawText(number, centreX, numberTop + digits, text)
-    return bitmap
+}
+
+// Two footprints in the steps ring's colour, centred on a spot, drawn in the design icon's 24-wide box
+private fun drawFootprints(canvas: Canvas, centreX: Float, centreY: Float, size: Float) {
+    val unit = size / 24
+    val left = centreX - size / 2
+    val top = centreY - size / 2
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2 * unit
+        color = STEPS_RING
+    }
+    canvas.drawOval(RectF(left + 5 * unit, top + 4 * unit, left + 11 * unit, top + 14 * unit), paint)
+    canvas.drawOval(RectF(left + 13 * unit, top + 9 * unit, left + 19 * unit, top + 19 * unit), paint)
 }
 
 // How tall the number's digits are

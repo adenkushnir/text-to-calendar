@@ -64,11 +64,12 @@ It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); t
   that just left and the next 3; tapping a train opens the NJ Transit app), Lists at a glance (at 4×1, a tap opens
   every package, bill and assignment over the home screen, where you can tick them off) and Lights (power, brightness,
   colour and moods for each group of Nestor's lights; the moods are the two first ticked in the Moods list).
-- **Daily briefing** (a 2×2 widget): last night's sleep score, today's energy score and steps from Samsung Health as
-  three rings. A tap opens the briefing over the home screen: a line from Claude about your day (written once each
-  morning when your sleep is in, and again if a weather alert starts), your sleep, John in his apartment showing how
-  much energy you have (with the time of day outside his window), the weather, any severe weather alert from the US
-  weather service, and today's plans. The widget shows the numbers from the last time you opened it.
+- **Daily briefing** (a 2×2 widget): last night's sleep score as a big ring, with today's energy score and steps
+  from Samsung Health as two small rings beside it. A tap opens the briefing over the home screen: a line from
+  Claude about your day (written once each morning when your sleep is in, and again if a weather alert starts), your
+  sleep, John in his apartment showing how much energy you have (with the time of day outside his window), the
+  weather, any severe weather alert from the US weather service, and today's plans. The widget shows the numbers from
+  the last time you opened it.
 - **Quiet notifications:** an 8 AM summary on days with events, a Friday week ahead, and the evening before, what to
   bring ("Bring: cleats, $20") and a heads-up when an outdoor plan looks rainy or cold.
 - **Problem alerts:** one quiet notification (and a banner on Home) if your Claude key stops working, Claude keeps
