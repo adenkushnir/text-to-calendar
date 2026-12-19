@@ -36,3 +36,6 @@ android/app/libs/*.aar
 *.jks
 *.keystore
 keystore.properties
+# Nestor and its demo worktree sit in this folder but are their own git repos
+/Google Home/
+/nestor-demo/
