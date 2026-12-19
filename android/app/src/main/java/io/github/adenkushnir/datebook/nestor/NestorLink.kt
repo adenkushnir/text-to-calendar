@@ -44,6 +44,7 @@ import io.github.adenkushnir.datebook.leaveby.leavePlan
 import io.github.adenkushnir.datebook.lists.PackageStore
 import io.github.adenkushnir.datebook.lists.tripsOf
 import io.github.adenkushnir.datebook.pipeline.ApiKeyStore
+import io.github.adenkushnir.datebook.pipeline.toMillis
 import io.github.adenkushnir.datebook.prompts.ignoreSuggestion
 import io.github.adenkushnir.datebook.widgets.updateWidgets
 import io.github.adenkushnir.datebook.widgets.refreshLightsWidget
@@ -552,7 +553,8 @@ object NestorLink {
 }
 
 // Make John's journey a plan, from {"title", "start" (YYYY-MM-DDTHH:MM), "place", "mode"}: saved straight to the
-// calendar like a confirmed Deliberate plan (nothing happens when the details can't be read)
+// calendar like a confirmed Deliberate plan, or put on the flight it's for when that's on the calendar already (nothing
+// happens when the details can't be read)
 private suspend fun addJourney(context: Context, text: String) {
     val fields = runCatching { MAPPER.readTree(text) }.getOrNull() ?: return
     val start = fields.path("start").asText("")
@@ -561,9 +563,17 @@ private suspend fun addJourney(context: Context, text: String) {
     if (fields.path("title").asText("").isBlank() || start.length < 10) {
         return
     }
-    val change = Change(ACT_NEW_PLAN, title = fields.path("title").asText(""), date = start.take(10),
-        time = start.drop(11).take(5), place = fields.path("place").asText(""),
-        travel = fields.path("mode").asText("").uppercase())
+    val title = fields.path("title").asText("")
+    val place = fields.path("place").asText("")
+    val travel = fields.path("mode").asText("").uppercase()
+    val arriveAt = if (start.length >= 16) runCatching { toMillis(start, ZoneId.systemDefault()) }.getOrNull() else null
+
+    // A journey with its arrival time goes on the flight it's for when that's on the calendar (see addJourney)
+    if (arriveAt != null) {
+        withContext(Dispatchers.IO) { DeliberateRunner(context).addJourney(title, arriveAt, place, travel) }
+        return
+    }
+    val change = Change(ACT_NEW_PLAN, title = title, date = start.take(10), place = place, travel = travel)
     DeliberateRunner(context).apply(listOf(change))
 }
 

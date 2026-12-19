@@ -66,6 +66,50 @@ class CalendarCheckTest {
         assertFalse(alreadyOnCalendar(birthday.copy(start = "2037-11-14"), listOf(onCalendar)))
     }
 
+    // An all-day flight plan (an email with no time) matches that flight at its time on the same day, not other events
+    @Test
+    fun allDayFlightAlreadyAdded() {
+        val email = Event("Flight to Chicago", "2037-11-13", allDay = true, phoneTimezone = newYork)
+        val flight = timed("Flight to Chicago, UA 1525", "2037-11-13T10:00", "2037-11-13T12:50")
+        assertTrue(alreadyOnCalendar(email, listOf(flight)))
+        assertTrue(alreadyOnCalendar(email.copy(title = "United trip", flight = "UA1525"), listOf(flight)))
+        assertFalse(alreadyOnCalendar(email.copy(start = "2037-11-14"), listOf(flight)))
+        assertFalse(alreadyOnCalendar(email, listOf(timed("Chicago dinner", "2037-11-13T19:00", "2037-11-13T20:00"))))
+        val party = Event("Party in Chicago", "2037-11-13", allDay = true, phoneTimezone = newYork)
+        assertFalse(alreadyOnCalendar(party, listOf(flight)))
+    }
+
+    // Flights match by number when both titles have one, else by "flight" and another shared word
+    @Test
+    fun flights() {
+        assertTrue(sameFlight("Flight UA1525 EWR → ORD", "Flight to Chicago, UA 1525"))
+        assertFalse(sameFlight("Flight UA1525 EWR → ORD", "Flight UA1526 ORD → EWR"))
+        assertTrue(sameFlight("Flight to Chicago", "Flight UA1525 to Chicago"))
+        assertFalse(sameFlight("Flight to Chicago", "Flight to Boston"))
+        assertFalse(sameFlight("Trip to Chicago", "Chicago dinner"))
+    }
+
+    // A journey to a flight finds that flight leaving up to 4 hours after it gets you there
+    @Test
+    fun journeyToFlight() {
+        val arrive = toMillis("2037-11-13T08:37", zone)
+        val flight = timed("Flight to Chicago, UA 1525", "2037-11-13T10:00", "2037-11-13T12:50")
+        assertEquals(flight, flightForJourney("Flight UA1525 to Chicago", arrive, listOf(practice, flight)))
+        val late = timed("Flight to Chicago, UA 1525", "2037-11-13T13:00", "2037-11-13T15:50")
+        assertEquals(null, flightForJourney("Flight UA1525 to Chicago", arrive, listOf(late)))
+        assertEquals(null, flightForJourney("Flight UA1525 to Chicago", toMillis("2037-11-13T10:30", zone),
+            listOf(flight)))
+        assertEquals(null, flightForJourney("Dinner with Sam", arrive, listOf(flight)))
+    }
+
+    // A journey saved as its own event isn't named like the flight it goes to, so it isn't taken for that flight
+    @Test
+    fun journeyTitles() {
+        assertEquals("To the airport · Flight UA1525 to Chicago", journeyTitle("Flight UA1525 to Chicago"))
+        assertEquals("Dinner with Sam", journeyTitle("Dinner with Sam"))
+        assertEquals("Flight to Chicago", journeyTitle("Flight to Chicago"))
+    }
+
     // Titles are similar when they share a real word, ignoring case, "'s" and small words
     @Test
     fun titles() {
