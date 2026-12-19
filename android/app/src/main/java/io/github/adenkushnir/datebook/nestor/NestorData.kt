@@ -13,8 +13,11 @@ import io.github.adenkushnir.datebook.fencing.FencingTile
 import io.github.adenkushnir.datebook.fencing.streamWindow
 import io.github.adenkushnir.datebook.flights.FlightInfo
 import io.github.adenkushnir.datebook.journeys.Journey
+import io.github.adenkushnir.datebook.flights.minutesLate
 import io.github.adenkushnir.datebook.flights.wallFlight
 import io.github.adenkushnir.datebook.lists.Trip
+import io.github.adenkushnir.datebook.lists.tripPlanKind
+import io.github.adenkushnir.datebook.pipeline.DELIBERATE_APP
 import io.github.adenkushnir.datebook.prompts.fromLine
 import io.github.adenkushnir.datebook.tracking.packageLink
 import io.github.adenkushnir.datebook.trains.TrainPick
@@ -52,6 +55,8 @@ data class SnapshotParts(
     val bills: List<FollowUp> = emptyList(),
     val assignments: List<FollowUp> = emptyList(),
     val trips: List<Trip> = emptyList(),
+    val tripFlights: Map<Long, FlightInfo> = emptyMap(),  // each trip flight's last-known details, by plan id
+    val tripTravel: Map<Long, String> = emptyMap(),  // how you get to each trip plan, by plan id
     val notes: List<FollowUp> = emptyList(),
     val reminders: List<FollowUp> = emptyList(),
     val todos: List<FollowUp> = emptyList(),
@@ -167,6 +172,7 @@ fun flightDetails(info: FlightInfo, zone: ZoneId): Map<String, Any> {
     val departs = info.departBest ?: info.departScheduled
     val lands = info.arriveBest ?: info.arriveScheduled
     return mapOf("number" to info.number, "to_city" to info.toCity, "to_code" to info.toCode,
+        "from_code" to info.fromCode, "delay" to minutesLate(info),
         "departs" to (departs?.let { localMinutes(it.toEpochMilli(), zone) } ?: ""),
         "lands" to (lands?.let { localMinutes(it.toEpochMilli(), zone) } ?: ""), "terminal" to info.terminal,
         "gate" to info.gate)
@@ -184,6 +190,16 @@ fun fencingJson(tile: FencingTile, zone: ZoneId): Map<String, Any> {
         "live" to tile.live, "stage" to if (tournament.todayDate == tile.day.toString()) tournament.todayNote else "",
         "live_from" to (window?.let { localMinutes(it.first, zone) } ?: ""),
         "live_until" to (window?.let { localMinutes(it.second, zone) } ?: ""))
+}
+
+// One plan of a trip for the wall: its words and times, kind, codes, its calendar event (to find its leave time and
+// train), how you get there, and for a flight its airports
+fun tripPlanJson(plan: Suggestion, flight: FlightInfo?, travel: String): Map<String, Any> {
+    return mapOf("id" to plan.id, "title" to plan.title, "start" to plan.start, "end" to plan.end,
+        "place" to plan.location, "confirmation" to plan.confirmation, "kind" to tripPlanKind(plan),
+        "flight" to plan.flight, "from_code" to (flight?.fromCode ?: ""), "to_code" to (flight?.toCode ?: ""),
+        "to_city" to (flight?.toCity ?: ""), "event_id" to plan.calendarEventId, "travel" to travel,
+        "deliberate" to (plan.app == DELIBERATE_APP))
 }
 
 // The whole snapshot as JSON-ready values
@@ -205,7 +221,7 @@ fun snapshotOf(parts: SnapshotParts, zone: ZoneId): Map<String, Any> {
             "trips" to parts.trips.map { trip ->
                 mapOf("id" to (trip.plans.firstOrNull()?.id ?: 0L), "title" to trip.name,
                     "start" to trip.first.toString(), "end" to trip.last.toString(), "plans" to trip.plans.map { plan ->
-                        mapOf("title" to plan.title, "start" to plan.start, "confirmation" to plan.confirmation)
+                        tripPlanJson(plan, parts.tripFlights[plan.id], parts.tripTravel[plan.id].orEmpty())
                     })
             },
         ),

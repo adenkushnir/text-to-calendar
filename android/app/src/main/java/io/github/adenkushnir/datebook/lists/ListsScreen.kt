@@ -91,7 +91,8 @@ class ListsContent(
 )
 
 // What the Lists tab's buttons do: open a tracking page or any link, mark a package received, hand in an assignment,
-// pay a bill, open a booking's card, and save (or remove, with "") the link on a plan or a follow-up
+// pay a bill, open a booking's card, put a whole trip up on the wall at home, and save (or remove, with "") the link
+// on a plan or a follow-up
 class ListsActions(
     val onTrack: (String) -> Unit = {},
     val onGotIt: (Long) -> Unit = {},
@@ -99,6 +100,7 @@ class ListsActions(
     val onPaid: (Long) -> Unit = {},
     val onOpenPlan: (Long) -> Unit = {},
     val onPlanLink: (Long, String) -> Unit = { _, _ -> },
+    val onTripOnWall: (Long) -> Unit = {},
     val onItemLink: (Long, String) -> Unit = { _, _ -> },
     val onTodo: (Long, Boolean) -> Unit = { _, _ -> },
     val onAddTodo: (String, String) -> Unit = { _, _ -> },
@@ -340,7 +342,7 @@ private fun DueSoon(assignments: List<FollowUp>, today: LocalDate, actions: List
 }
 
 // Trips coming up: the place and dates, then each plan (tap to open its card) with how you get there, and a Booking
-// link for bookings; plans made in Deliberate say so
+// link for bookings; plans made in Deliberate say so; Show on wall puts the whole trip up on the wall at home
 @Composable
 private fun Trips(trips: List<Trip>, travel: Map<Long, String>, actions: ListsActions,
     edit: (String, String, (String) -> Unit) -> Unit) {
@@ -392,6 +394,9 @@ private fun Trips(trips: List<Trip>, travel: Map<Long, String>, actions: ListsAc
                         }
                     }
                 }
+            }
+            GlassButton(onClick = { actions.onTripOnWall(trip.plans.first().id) }, small = true) {
+                Text("Show on wall")
             }
         }
     }

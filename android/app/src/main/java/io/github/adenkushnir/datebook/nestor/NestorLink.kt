@@ -42,6 +42,7 @@ import io.github.adenkushnir.datebook.leaveby.eventKey
 import io.github.adenkushnir.datebook.leaveby.flightFor
 import io.github.adenkushnir.datebook.leaveby.leavePlan
 import io.github.adenkushnir.datebook.lists.PackageStore
+import io.github.adenkushnir.datebook.deliberate.tripTravelLines
 import io.github.adenkushnir.datebook.lists.tripsOf
 import io.github.adenkushnir.datebook.pipeline.ApiKeyStore
 import io.github.adenkushnir.datebook.pipeline.toMillis
@@ -378,14 +379,20 @@ object NestorLink {
             mapOf("from" to it.first, "to" to it.second, "from_name" to (stations[it.first] ?: it.first),
                 "to_name" to (stations[it.second] ?: it.second))
         }
+        val trips = tripsOf(dao.allSuggestions().filter { it.trip.isNotBlank() && it.status != "ignored" },
+            LocalDate.now(zone))
+        val tripPlans = trips.flatMap { it.plans }
         return SnapshotParts(
             waiting = dao.suggestionsWithStatus(Suggestion.STATUS_WAITING),
             packages = dao.packagesNow().filter { it.id !in received },
             noDay = packageStore.noDay(),
             bills = dao.openFollowUps(KIND_DUE),
             assignments = dao.openFollowUps(KIND_ASSIGNMENT),
-            trips = tripsOf(dao.allSuggestions().filter { it.trip.isNotBlank() && it.status != "ignored" },
-                LocalDate.now(zone)),
+            trips = trips,
+            tripFlights = tripPlans.filter { it.flight.isNotBlank() }.mapNotNull { plan ->
+                graph.flightStore.info(plan.flight, plan.start.take(10))?.let { plan.id to it }
+            }.toMap(),
+            tripTravel = runCatching { tripTravelLines(context, tripPlans) }.getOrDefault(emptyMap()),
             notes = dao.allOpenFollowUps().filter { it.kind == "note" },
             reminders = dao.openFollowUps(KIND_REMINDER),
             todos = todosToShow(dao.todos(), LocalDate.now(zone)),
@@ -533,6 +540,15 @@ object NestorLink {
         val token = NestorSettings(context).token() ?: return "Pair Datebook with Nestor first (Settings → Nestor)"
         val body = MAPPER.writeValueAsString(mapOf("title" to title, "start" to start, "place" to place))
         return if (call(address, "POST", "/wall/plan-card", token, body) != null) null else "Nestor didn't answer"
+    }
+
+    // Show a whole trip's card on the wall at home (Show on wall in Lists → Trips), by the trip's id (its first plan's);
+    // null when it went up, else why it didn't
+    suspend fun showTripOnWall(context: Context, tripId: Long): String? {
+        val address = state.value.address ?: return "Nestor isn't found on this Wi-Fi"
+        val token = NestorSettings(context).token() ?: return "Pair Datebook with Nestor first (Settings → Nestor)"
+        val body = MAPPER.writeValueAsString(mapOf("id" to tripId))
+        return if (call(address, "POST", "/wall/trip-card", token, body) != null) null else "Nestor didn't answer"
     }
 
     // Pass a Datebook alert to Nestor to speak, when Nestor is found, paired and on (nothing is queued away from home)
