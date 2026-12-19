@@ -14,8 +14,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.github.adenkushnir.datebook.AppGraph
+import io.github.adenkushnir.datebook.calendar.CalendarEvent
 import io.github.adenkushnir.datebook.calendar.calendarChanges
 import io.github.adenkushnir.datebook.calendar.calendarEvents
+import io.github.adenkushnir.datebook.calendar.flightForJourney
 import io.github.adenkushnir.datebook.calendar.phoneCalendars
 import io.github.adenkushnir.datebook.data.FollowUp
 import io.github.adenkushnir.datebook.data.KIND_ASSIGNMENT
@@ -33,7 +35,9 @@ import io.github.adenkushnir.datebook.fencing.fencingTiles
 import io.github.adenkushnir.datebook.followups.FOLLOW_UP_IDS
 import io.github.adenkushnir.datebook.followups.bookNextFollowUp
 import io.github.adenkushnir.datebook.deliberate.ACT_NEW_PLAN
+import io.github.adenkushnir.datebook.deliberate.ACT_SET_PLAN_TRAVEL
 import io.github.adenkushnir.datebook.deliberate.Change
+import io.github.adenkushnir.datebook.deliberate.TARGET_EVENT
 import io.github.adenkushnir.datebook.deliberate.DeliberateRunner
 import io.github.adenkushnir.datebook.journeys.JourneyStore
 import io.github.adenkushnir.datebook.leaveby.LeaveByStore
@@ -44,6 +48,7 @@ import io.github.adenkushnir.datebook.leaveby.leavePlan
 import io.github.adenkushnir.datebook.lists.PackageStore
 import io.github.adenkushnir.datebook.lists.tripsOf
 import io.github.adenkushnir.datebook.pipeline.ApiKeyStore
+import io.github.adenkushnir.datebook.pipeline.toMillis
 import io.github.adenkushnir.datebook.prompts.ignoreSuggestion
 import io.github.adenkushnir.datebook.widgets.updateWidgets
 import io.github.adenkushnir.datebook.widgets.refreshLightsWidget
@@ -78,6 +83,7 @@ import kotlinx.coroutines.withContext
 const val SERVICE_TYPE = "_nestor._tcp"
 const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 private const val TAG = "Datebook"
+private const val JOURNEY_LOOK_MILLIS = 4L * 60 * 60 * 1000  // how far past a journey's arrival to look for its flight
 private const val WAIT_SECONDS = 50
 private const val CONNECT_MILLIS = 5_000
 private const val READ_MILLIS = 20_000
@@ -552,7 +558,8 @@ object NestorLink {
 }
 
 // Make John's journey a plan, from {"title", "start" (YYYY-MM-DDTHH:MM), "place", "mode"}: saved straight to the
-// calendar like a confirmed Deliberate plan (nothing happens when the details can't be read)
+// calendar like a confirmed Deliberate plan, or put on the flight it's for when that's on the calendar already (nothing
+// happens when the details can't be read)
 private suspend fun addJourney(context: Context, text: String) {
     val fields = runCatching { MAPPER.readTree(text) }.getOrNull() ?: return
     val start = fields.path("start").asText("")
@@ -561,10 +568,33 @@ private suspend fun addJourney(context: Context, text: String) {
     if (fields.path("title").asText("").isBlank() || start.length < 10) {
         return
     }
-    val change = Change(ACT_NEW_PLAN, title = fields.path("title").asText(""), date = start.take(10),
-        time = start.drop(11).take(5), place = fields.path("place").asText(""),
-        travel = fields.path("mode").asText("").uppercase())
+    val title = fields.path("title").asText("")
+    val travel = fields.path("mode").asText("").uppercase()
+    val flight = if (start.length >= 16) withContext(Dispatchers.IO) { journeyFlight(context, title, start) } else null
+
+    // A journey to a flight that's already on the calendar sets that flight's travel instead of adding a second event
+    // (the journey starts when you get to the airport, so it would never match the flight's own time)
+    if (flight != null) {
+        // Nothing to set without a travel mode
+        if (travel.isNotBlank()) {
+            DeliberateRunner(context).apply(listOf(Change(ACT_SET_PLAN_TRAVEL, id = flight.eventId, begin = flight.begin,
+                target = TARGET_EVENT, travel = travel)))
+        }
+        return
+    }
+    val change = Change(ACT_NEW_PLAN, title = title, date = start.take(10), time = start.drop(11).take(5),
+        place = fields.path("place").asText(""), travel = travel)
     DeliberateRunner(context).apply(listOf(change))
+}
+
+// The flight already on the calendar that a journey getting you to the airport at start ("YYYY-MM-DDTHH:MM") is for
+// (null when there's none)
+private fun journeyFlight(context: Context, title: String, start: String): CalendarEvent? {
+    val arriveAt = runCatching { toMillis(start, ZoneId.systemDefault()) }.getOrNull() ?: return null
+    val switchedOff = AppGraph.get(context).calendarSwitches.switchedOff()
+    val events = runCatching { calendarEvents(context, arriveAt, arriveAt + JOURNEY_LOOK_MILLIS, switchedOff) }
+        .getOrDefault(emptyList())
+    return flightForJourney(title, arriveAt, events)
 }
 
 // Carry out one action from Nestor: add (show the Add to calendar? prompt again), ignore, done or undone (cross a bill,
