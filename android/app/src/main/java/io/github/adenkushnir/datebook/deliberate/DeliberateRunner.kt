@@ -9,9 +9,12 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import io.github.adenkushnir.datebook.AppGraph
 import io.github.adenkushnir.datebook.calendar.CalendarEvent
 import io.github.adenkushnir.datebook.calendar.EventFields
+import io.github.adenkushnir.datebook.calendar.JOURNEY_FLIGHT_MILLIS
 import io.github.adenkushnir.datebook.calendar.calendarEvents
 import io.github.adenkushnir.datebook.calendar.canWriteCalendar
 import io.github.adenkushnir.datebook.calendar.deleteEvent
+import io.github.adenkushnir.datebook.calendar.flightForJourney
+import io.github.adenkushnir.datebook.calendar.journeyTitle
 import io.github.adenkushnir.datebook.calendar.planFields
 import io.github.adenkushnir.datebook.calendar.readEvent
 import io.github.adenkushnir.datebook.calendar.updateEvent
@@ -83,6 +86,10 @@ data class Preview(val lines: List<String>, val matches: List<String>, val card:
 // the calendar event to open afterwards (0 for none)
 data class Applied(val done: List<String>, val failed: List<String>, val undo: List<Map<String, Any?>>,
     val openEvent: Long = 0)
+
+// What making a journey a plan did: what apply did, the event the journey belongs to (its title and start), and
+// whether that was a flight already on the calendar
+data class JourneyAdded(val applied: Applied, val title: String, val begin: Long, val onFlight: Boolean)
 
 // One undo step
 private fun step(op: String, vararg pairs: Pair<String, Any?>): Map<String, Any?> {
@@ -529,6 +536,27 @@ class DeliberateRunner(private val context: Context) {
         }
         afterChanges(changes)
         return Applied(done, failed, undo, opened)
+    }
+
+    // Make a journey that gets you there at arriveAt a plan: on the flight it's for when that's on the calendar already
+    // (its travel set, no second event), else a new event at arriveAt (see journeyTitle); returns what was done and
+    // the event the journey belongs to
+    suspend fun addJourney(title: String, arriveAt: Long, place: String, travel: String): JourneyAdded {
+        val events = calendarEvents(context, arriveAt, arriveAt + JOURNEY_FLIGHT_MILLIS,
+            graph.calendarSwitches.switchedOff())
+        val flight = flightForJourney(title, arriveAt, events)
+
+        // Put the journey on the flight already there
+        if (flight != null) {
+            val change = Change(ACT_SET_PLAN_TRAVEL, id = flight.eventId, begin = flight.begin, target = TARGET_EVENT,
+                travel = travel)
+            return JourneyAdded(apply(listOf(change)), flight.title, flight.begin, true)
+        }
+        val arrive = Instant.ofEpochMilli(arriveAt).atZone(zone).withSecond(0).withNano(0)
+        val named = journeyTitle(title)
+        val change = Change(ACT_NEW_PLAN, title = named, date = arrive.toLocalDate().toString(),
+            time = arrive.toLocalTime().toString(), place = place, travel = travel)
+        return JourneyAdded(apply(listOf(change)), named, arrive.toInstant().toEpochMilli(), false)
     }
 
     // Book what depends on the changes: reminders, the summary, leave-by alerts and the widgets

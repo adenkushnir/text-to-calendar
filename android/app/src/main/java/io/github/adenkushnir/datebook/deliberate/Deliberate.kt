@@ -11,8 +11,6 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import io.github.adenkushnir.datebook.journeys.Journey
 import io.github.adenkushnir.datebook.journeys.JourneyStore
 import io.github.adenkushnir.datebook.leaveby.eventKey
-import java.time.Instant
-import java.time.ZoneId
 import io.github.adenkushnir.datebook.pipeline.PROBLEM_API_KEY
 import io.github.adenkushnir.datebook.pipeline.classifyError
 import java.time.ZonedDateTime
@@ -135,35 +133,33 @@ class Deliberate(private val context: Context, private val ask: (system: String,
         saveChat(chat.id, turnsFromJson(chat.turns), blocksFromJson(chat.pending) + resultBlock(toolUseId, result))
     }
 
-    // Add a journey card's trip as a plan: saved straight to your calendar (it opens there) with the journey's
-    // travel mode, the journey kept for the plan's card, and Undo like any other change
+    // Add a journey card's trip as a plan: put on its flight when that's on the calendar already, else saved straight
+    // to your calendar (it opens there) with the journey's travel mode; the journey is kept for the plan's card, with
+    // Undo like any other change
     suspend fun addJourney(lineId: Long) = withContext(Dispatchers.IO) {
         val card = dao.line(lineId)?.takeIf { it.state.isBlank() } ?: return@withContext
         val chat = dao.chat(card.chatId) ?: return@withContext
         val data = mapFromJson(card.data)
         val journey = runCatching { JOURNEY_MAPPER.readValue<Journey>(data["journey"].toString()) }.getOrNull()
             ?: return@withContext
-        val arrive = Instant.ofEpochMilli(journey.arrive).atZone(ZoneId.systemDefault())
         val title = data["title"]?.toString().orEmpty().ifBlank { "Trip" }
-        val change = Change(ACT_NEW_PLAN, title = title, date = arrive.toLocalDate().toString(),
-            time = arrive.toLocalTime().withSecond(0).withNano(0).toString(), place = data["place"].toString(),
-            travel = journey.mode)
-        val applied = runner.apply(listOf(change))
+        val added = runner.addJourney(title, journey.arrive, data["place"].toString(), journey.mode)
+        val applied = added.applied
         dao.updateLine(card.copy(state = STATE_CONFIRMED))
 
         // Show the new event, and keep the journey for the plan's card
         if (applied.openEvent > 0) {
             runCatching { context.startActivity(openEventIntent(applied.openEvent)) }
         }
-        JourneyStore(context).save(eventKey(title, arrive.withSecond(0).withNano(0).toInstant().toEpochMilli()),
-            journey, System.currentTimeMillis())
+        JourneyStore(context).save(eventKey(added.title, added.begin), journey, System.currentTimeMillis())
+        val summary = if (added.onFlight) "Put the trip on ${added.title}" else "Added ${added.title}"
         val changeId = if (applied.done.isEmpty()) 0L else dao.saveChange(DeliberateChange(chatId = chat.id,
-            summary = "Added $title", createdAt = System.currentTimeMillis(), undo = toJson(applied.undo),
-            reverted = false))
-        line(chat.id, LINE_DONE, if (changeId > 0) "Done: added $title to your calendar." else "Couldn't add it.",
-            mapOf("changeId" to changeId))
+            summary = summary, createdAt = System.currentTimeMillis(), undo = toJson(applied.undo), reverted = false))
+        val done = if (added.onFlight) "Done: put the trip on ${added.title}, already on your calendar."
+            else "Done: added ${added.title} to your calendar."
+        line(chat.id, LINE_DONE, if (changeId > 0) done else "Couldn't add it.", mapOf("changeId" to changeId))
         saveChat(chat.id, turnsFromJson(chat.turns), blocksFromJson(chat.pending) +
-            textBlock("(The user added the journey to $title as a plan.)"))
+            textBlock("(The user added the journey to $title as a plan: ${summary.lowercase()}.)"))
     }
 
     // Cancel a preview: nothing changes

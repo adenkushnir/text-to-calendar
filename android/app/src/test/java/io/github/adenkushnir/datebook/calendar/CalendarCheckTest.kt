@@ -102,6 +102,14 @@ class CalendarCheckTest {
         assertEquals(null, flightForJourney("Dinner with Sam", arrive, listOf(flight)))
     }
 
+    // A journey saved as its own event isn't named like the flight it goes to, so it isn't taken for that flight
+    @Test
+    fun journeyTitles() {
+        assertEquals("To the airport · Flight UA1525 to Chicago", journeyTitle("Flight UA1525 to Chicago"))
+        assertEquals("Dinner with Sam", journeyTitle("Dinner with Sam"))
+        assertEquals("Flight to Chicago", journeyTitle("Flight to Chicago"))
+    }
+
     // Titles are similar when they share a real word, ignoring case, "'s" and small words
     @Test
     fun titles() {

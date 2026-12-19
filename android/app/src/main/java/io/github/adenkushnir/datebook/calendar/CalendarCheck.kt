@@ -1,6 +1,7 @@
 // Compares a suggested plan with what's already on your calendar: clashes (overlapping timed events) and duplicates
 // (the same plan already added)
 package io.github.adenkushnir.datebook.calendar
+import io.github.adenkushnir.datebook.flights.isFlightTitle
 import io.github.adenkushnir.datebook.pipeline.Event
 import io.github.adenkushnir.datebook.pipeline.eventTimes
 import io.github.adenkushnir.datebook.pipeline.parseLocal
@@ -14,7 +15,7 @@ private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
 private val SMALL_WORDS = setOf("the", "and", "with", "for", "our", "at", "in", "on", "to", "of", "a", "an",
     "birthday", "bday", "anniversary")
 private val FLIGHT_NUMBER = Regex("\\b([A-Z][A-Z0-9]|[0-9][A-Z]) ?([0-9]{1,4})\\b")  // like UA1525 or UA 1525
-private const val JOURNEY_FLIGHT_MILLIS = 4L * 60 * 60 * 1000  // a journey to a flight gets there up to 4 h before
+const val JOURNEY_FLIGHT_MILLIS = 4L * 60 * 60 * 1000  // a journey to a flight gets there up to 4 h before
 
 // Return the timed calendar events that overlap a plan; all-day plans and all-day events never clash
 fun clashesFor(event: Event, existing: List<CalendarEvent>): List<CalendarEvent> {
@@ -70,6 +71,12 @@ fun flightForJourney(title: String, arriveAt: Long, existing: List<CalendarEvent
     return existing.filter {
         !it.allDay && it.begin >= arriveAt && it.begin <= arriveAt + JOURNEY_FLIGHT_MILLIS && sameFlight(it.title, title)
     }.minByOrNull { it.begin }
+}
+
+// The title for a journey saved as its own event: one named like a flight ("Flight UA1525 to Chicago") gets "To the
+// airport · " in front, since its start is when you get there, and Datebook would take it for the flight leaving then
+fun journeyTitle(title: String): String {
+    return if (isFlightTitle(title)) "To the airport · $title" else title
 }
 
 // Return true if a title says it's a flight
