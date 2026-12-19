@@ -148,6 +148,39 @@ class NestorDataTest {
         assertEquals("Boston", line["to_city"])  // the trip screen's details
         assertEquals("2037-11-20T18:40", line["departs"])
         assertEquals("A", line["terminal"])
+        assertEquals("EWR", line["from_code"])  // the ticket on the Next card
+        assertEquals(40L, line["delay"])
+    }
+
+    // A trip's plans go to the wall with their kind, codes, calendar event, way there and a flight's airports
+    @Test
+    fun tripPlans() {
+        val flight = Suggestion(id = 21, sender = "United", app = "gmail", title = "Flight B61234 to Boston",
+            start = "2037-11-20T18:00", end = "", allDay = false, location = "Newark Liberty International",
+            repeat = "", timezone = "", phoneTimezone = zone.id, createdAt = 0, flight = "B61234",
+            confirmation = "K7QX2M", trip = "Boston", calendarEventId = 90)
+        val hotel = flight.copy(id = 22, title = "Harbor View Inn", start = "2037-11-20T15:00",
+            end = "2037-11-23T11:00", location = "Boston", flight = "", confirmation = "88213504", calendarEventId = 0)
+        val info = FlightInfo("B61234", "Expected", "EWR", "Newark", "Newark Liberty International", zone.id, "BOS",
+            "Boston", Instant.ofEpochMilli(sixPm), null, null, null, "A", "")
+        val trip = io.github.adenkushnir.datebook.lists.Trip("Boston", LocalDate.of(2037, 11, 20),
+            LocalDate.of(2037, 11, 23), listOf(flight, hotel))
+        val json = snapshotOf(SnapshotParts(trips = listOf(trip), tripFlights = mapOf(21L to info),
+            tripTravel = mapOf(22L to "Uber · leave 2:30 PM")), zone)
+        val sent = ((json["lists"] as Map<*, *>)["trips"] as List<*>).single() as Map<*, *>
+        assertEquals(21L, sent["id"])
+        val plans = sent["plans"] as List<*>
+        val first = plans[0] as Map<*, *>
+        assertEquals("flight", first["kind"])
+        assertEquals("EWR", first["from_code"])
+        assertEquals("BOS", first["to_code"])
+        assertEquals(90L, first["event_id"])
+        assertEquals("K7QX2M", first["confirmation"])
+        val second = plans[1] as Map<*, *>
+        assertEquals("hotel", second["kind"])
+        assertEquals("2037-11-23T11:00", second["end"])
+        assertEquals("Uber · leave 2:30 PM", second["travel"])
+        assertEquals("", second["from_code"])
     }
 
     // Only home-network addresses are used

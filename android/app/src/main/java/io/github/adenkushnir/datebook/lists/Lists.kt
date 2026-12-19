@@ -45,6 +45,21 @@ fun tripsOf(plans: List<Suggestion>, today: LocalDate): List<Trip> {
     return trips.filter { it.last >= today }
 }
 
+// What kind of booking a trip plan is, for the wall's pills and steps: "flight", "hotel", "train", "car" or "plan"
+fun tripPlanKind(plan: Suggestion): String {
+    val words = "${plan.title} ${plan.location}".lowercase()
+
+    // A flight number decides it; otherwise the words of its title and place
+    return when {
+        plan.flight.isNotBlank() -> "flight"
+        Regex("""\b(hotel|inn|motel|hostel|airbnb|resort|lodge|suites?|check[- ]?in|stay)\b""").containsMatchIn(words) ->
+            "hotel"
+        Regex("""\b(train|amtrak|acela|rail)\b""").containsMatchIn(words) -> "train"
+        Regex("""\b(rental|rent a car|car hire|hertz|avis|enterprise|budget)\b""").containsMatchIn(words) -> "car"
+        else -> "plan"
+    }
+}
+
 // A trip's dates, like "Dec 18–21", "Dec 30 – Jan 2", or "Dec 18" for a one-day trip
 fun tripDates(trip: Trip): String {
     // Pick the wording for one day, one month or two

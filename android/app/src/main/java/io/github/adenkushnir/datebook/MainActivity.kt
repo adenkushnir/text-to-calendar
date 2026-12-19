@@ -597,6 +597,7 @@ class MainActivity : ComponentActivity() {
                     onDone = { id -> scope.launch { finishFollowUp(graph.dao, id) } },
                     onPaid = { id -> scope.launch { finishFollowUp(graph.dao, id) } },
                     onOpenPlan = { id -> nav.navigate("suggestion/$id") },
+                    onTripOnWall = { id -> showTripOnWall(id) },
                     onPlanLink = { id, link ->
                         scope.launch {
                             graph.dao.suggestion(id)?.let { graph.dao.updateSuggestion(it.copy(link = link)) }
@@ -1361,6 +1362,14 @@ class MainActivity : ComponentActivity() {
     private fun showPlanOnWall(plan: Suggestion) {
         lifecycleScope.launch {
             val problem = NestorLink.showOnWall(applicationContext, plan.title, plan.start, plan.location)
+            Toast.makeText(this@MainActivity, problem ?: "On the wall at home", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Put a whole trip's card up on the wall at home (Lists → Trips), by its first plan's id
+    private fun showTripOnWall(tripId: Long) {
+        lifecycleScope.launch {
+            val problem = NestorLink.showTripOnWall(applicationContext, tripId)
             Toast.makeText(this@MainActivity, problem ?: "On the wall at home", Toast.LENGTH_SHORT).show()
         }
     }

@@ -35,6 +35,17 @@ class ListsTest {
             createdAt = 0, trip = trip)
     }
 
+    // Each trip plan's kind for the wall: a flight number, then the words of its title and place
+    @Test
+    fun tripKinds() {
+        assertEquals("flight", tripPlanKind(plan(1, "Flight UA1234", "2037-12-18T18:45").copy(flight = "UA1234")))
+        assertEquals("hotel", tripPlanKind(plan(2, "Hilton check-in", "2037-12-18T21:00")))
+        assertEquals("hotel", tripPlanKind(plan(3, "Harbor View Inn", "2037-12-18T15:00")))
+        assertEquals("train", tripPlanKind(plan(4, "Amtrak to Boston", "2037-12-18T12:58")))
+        assertEquals("car", tripPlanKind(plan(5, "Hertz pickup", "2037-12-19T09:00")))
+        assertEquals("plan", tripPlanKind(plan(6, "Dinner with Sam", "2037-12-19T19:00")))
+    }
+
     // A flight, a hotel stay and a rental car to Chicago are one trip; a Boston trip is another; a past trip is left
     // out
     @Test
