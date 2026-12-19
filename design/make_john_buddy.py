@@ -14,7 +14,7 @@ OUT_FOLDER = Path(__file__).parent / "john-buddy" / "candidates"
 LEDGER = OUT_FOLDER / "ledger.json"
 APP_PICTURES = Path(__file__).parent.parent / "android" / "app" / "src" / "main" / "res" / "drawable-nodpi"
 APP_WIDTH = 1200  # pixels across in the app, enough for the card on a sharp phone screen
-JOHN_FOLDER = Path("C:/Vibes/Google Home/data")  # Nestor's John pictures (the hare in the grey suit), on white
+JOHN_FOLDER = Path("C:/Vibes/Datebook/Google Home/data")  # Nestor's John pictures (the hare in the grey suit), on white
 JOHN_SOURCES = [JOHN_FOLDER / "office-scenes" / "hare-seated-suit.png", JOHN_FOLDER / "wall-scenes" / "hare-watch.png"]
 STYLE = (
     "A polished, stylised 3D animated-film look, like a frame from a modern animated feature: soft global "
