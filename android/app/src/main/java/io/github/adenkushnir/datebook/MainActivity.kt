@@ -295,6 +295,7 @@ private val MAIN_TABS = listOf(TabItem(ROUTE_HOME, DatebookIcons.Home, "Home"),
     TabItem(ROUTE_DELIBERATE, DatebookIcons.Sparkle, "Deliberate"))
 private const val WEATHER_CHECK_MILLIS = 15 * 60_000L  // how often Home asks if the forecast needs refreshing
 private const val RELOAD_MILLIS = 5 * 60_000L  // how often Home re-reads the calendar even without a change
+private const val MUTE_CHECK_MILLIS = 30_000L  // how often Home asks Nestor whether John's mic is muted
 
 // The activity Android starts when you tap the Datebook icon or a prompt
 class MainActivity : ComponentActivity() {
@@ -539,6 +540,16 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val link by NestorLink.status.collectAsState()
+                LaunchedEffect(link.address, link.paired) {
+                    NestorLink.start(applicationContext)  // look for Nestor while Home is open (no-op when looking)
+
+                    // While Nestor is found, read John's mic now and every 30 seconds, so a mute on the wall shows
+                    while (link.address != null && link.paired) {
+                        NestorLink.readMute(applicationContext)
+                        delay(MUTE_CHECK_MILLIS)
+                    }
+                }
                 val fencingSettings = remember { FencingSettings(applicationContext) }
                 val tournaments = remember(reload, now / TICK_MILLIS) {
                     if (fencingSettings.isOn()) fencingSettings.tournaments() else null  // re-read as Home ticks
@@ -568,6 +579,9 @@ class MainActivity : ComponentActivity() {
                         fencing = tournaments?.let { fencingTiles(it, now, zone) },
                         fencingEmpty = tournaments?.let { emptyWeekLine(it, day) }.orEmpty(),
                         onOpenLink = { url -> openLink(url) },
+                        mic = if (link.paired) MicTile(link.muted, live = link.address != null) {
+                            scope.launch { flipMic(!link.muted) }
+                        } else null,
                         onFlipTrains = {
                             val saved = trip
 
@@ -1364,6 +1378,13 @@ class MainActivity : ComponentActivity() {
             val problem = NestorLink.showOnWall(applicationContext, plan.title, plan.start, plan.location)
             Toast.makeText(this@MainActivity, problem ?: "On the wall at home", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // Mute or unmute John's "Hey John" mic from Home's mic tile, and say how it went
+    private suspend fun flipMic(muted: Boolean) {
+        val problem = NestorLink.setMute(applicationContext, muted)
+        val done = if (muted) "John can't hear you now" else "John's listening again"
+        Toast.makeText(this@MainActivity, problem ?: done, Toast.LENGTH_SHORT).show()
     }
 
     // Put a whole trip's card up on the wall at home (Lists → Trips), by its first plan's id
