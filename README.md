@@ -8,7 +8,7 @@ picked in Settings → Calendars) with its title, time, full address and notes s
 in your calendar app. Nothing is saved until you tap Add, and Datebook never deletes anything.
 
 Datebook started as a Python script running in Termux (see [Legacy](#legacy-the-termux-script-v020) at the end).
-It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.7.0.
+It's a full Kotlin app, built with Jetpack Compose, in [`android/`](android/); the latest version is 1.8.0.
 
 ## What it does
 
@@ -120,6 +120,9 @@ finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:
   new mood** opens one screen whose changes show live on the lights: name, colours, effect, speed, brightness and a
   wall animation picked from pattern tiles, or a Chat where Nestor asks a few tap-to-pick questions, then shows
   looks. Save keeps it; Back without saving puts the lights back.
+- **John's mic** (the mic tile beside Settings on Home): mutes "Hey John" at home until tapped again, and ends a
+  conversation he's in. It turns red with the mic struck through while muted, follows a mute from the wall or Claude,
+  and is greyed away from home, showing the last state.
 - **Away from home** Datebook sends nothing and keeps nothing to send later. The link runs alongside notification
   access, and can be switched off or unpaired in Settings → Nestor.
 
@@ -127,7 +130,7 @@ finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:
 
 Datebook needs Android 10 or newer.
 
-1. Download `datebook-1.7.0.apk` from the [latest release](https://github.com/adenkushnir/text-to-calendar/releases/latest)
+1. Download `datebook-1.8.0.apk` from the [latest release](https://github.com/adenkushnir/text-to-calendar/releases/latest)
    on your phone.
 2. Open it and allow your browser or Files app to install apps when Android asks.
 3. Open Datebook and follow the six setup pages:
