@@ -95,7 +95,7 @@ private val MAPPER = ObjectMapper()
 // Where Nestor is (null until it's found on this Wi-Fi), whether Datebook is paired, when Nestor last answered (0
 // for never), and the last problem in words ("" for none)
 data class NestorStatus(val address: String? = null, val paired: Boolean = false, val lastContact: Long = 0,
-    val problem: String = "")
+    val problem: String = "", val muted: Boolean = false)
 
 // Remembers the pairing token (encrypted) and whether the link is switched on
 class NestorSettings(context: Context) {
@@ -136,6 +136,16 @@ class NestorSettings(context: Context) {
     fun setLastAddress(address: String) {
         prefs.edit().putString("address", address).apply()
     }
+
+    // Return true if John's "Hey John" mic was muted when Nestor last said
+    fun lastMuted(): Boolean {
+        return prefs.getBoolean("muted", false)
+    }
+
+    // Remember whether John's mic is muted
+    fun setLastMuted(muted: Boolean) {
+        prefs.edit().putBoolean("muted", muted).apply()
+    }
 }
 
 // Return true if Datebook may reach devices on the Wi-Fi (Android 17 asks; older versions always allow it)
@@ -156,7 +166,8 @@ object NestorLink {
     @Synchronized
     fun start(context: Context) {
         val appContext = context.applicationContext
-        state.value = state.value.copy(paired = NestorSettings(appContext).token() != null)
+        val settings = NestorSettings(appContext)
+        state.value = state.value.copy(paired = settings.token() != null, muted = settings.lastMuted())
 
         // One link at a time
         if (running?.isActive == true) {
@@ -549,6 +560,33 @@ object NestorLink {
         val token = NestorSettings(context).token() ?: return "Pair Datebook with Nestor first (Settings → Nestor)"
         val body = MAPPER.writeValueAsString(mapOf("id" to tripId))
         return if (call(address, "POST", "/wall/trip-card", token, body) != null) null else "Nestor didn't answer"
+    }
+
+    // Ask Nestor whether John's "Hey John" mic is muted (the wall, Claude or this phone may have changed it) and
+    // remember the answer; nothing happens when Nestor isn't found or Datebook isn't paired
+    suspend fun readMute(context: Context) {
+        val address = state.value.address ?: return
+        val token = NestorSettings(context).token() ?: return
+        val reply = call(address, "GET", "/john/mute", token, null) ?: return
+        val muted = runCatching { MAPPER.readTree(reply).path("muted").asBoolean(false) }.getOrNull() ?: return
+        rememberMute(context, muted)
+    }
+
+    // Mute or unmute John's "Hey John" mic (Home's mic tile; muting also ends a conversation he's in); null once
+    // done, else why it wasn't
+    suspend fun setMute(context: Context, muted: Boolean): String? {
+        val address = state.value.address ?: return "Nestor isn't found on this Wi-Fi"
+        val token = NestorSettings(context).token() ?: return "Pair Datebook with Nestor first (Settings → Nestor)"
+        val reply = call(address, "POST", "/john/mute", token, MAPPER.writeValueAsString(mapOf("muted" to muted)))
+            ?: return "Nestor didn't answer; try again"
+        rememberMute(context, runCatching { MAPPER.readTree(reply).path("muted").asBoolean(muted) }.getOrDefault(muted))
+        return null
+    }
+
+    // Keep the mic's state for Home, and for next time Datebook opens away from home
+    private fun rememberMute(context: Context, muted: Boolean) {
+        NestorSettings(context).setLastMuted(muted)
+        state.value = state.value.copy(muted = muted)
     }
 
     // Pass a Datebook alert to Nestor to speak, when Nestor is found, paired and on (nothing is queued away from home)

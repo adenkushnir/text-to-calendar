@@ -64,6 +64,17 @@ object DatebookIcons {
     val Close = icon("close", filled = false,
         "M6 6l12 12M18 6L6 18",
     )
+    // A microphone, for John's "Hey John" mic on Home
+    val Mic = icon("mic", filled = false,
+        "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0z",
+        "M5 11a7 7 0 0 0 14 0M12 18v3",
+    )
+    // The microphone struck through, for a muted mic
+    val MicOff = icon("mic-off", filled = false,
+        "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0z",
+        "M5 11a7 7 0 0 0 14 0M12 18v3",
+        "M4 4l16 16",
+    )
     // Two arrows, for flipping a trip
     val Swap = icon("swap", filled = false,
         "M4 8h15l-4-4M20 16H5l4 4",

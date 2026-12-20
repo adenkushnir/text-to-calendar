@@ -1,7 +1,7 @@
-// The home dashboard: a clear top bar over the scene with Settings, banners for anything off, then Today (the weather
-// and today's events, reminders, assignments and bills, the one on now or next lit), Waiting for you, Bills due and
-// Loose plans, Coming up (the next 3 days after today with something on) and the train board, on dark glass; also the
-// glass pieces every screen shares (top bar, labels, cards)
+// The home dashboard: a clear top bar over the scene with John's mic and Settings, banners for anything off, then Today
+// (the weather and today's events, reminders, assignments and bills, the one on now or next lit), Waiting for you,
+// Bills due and Loose plans, Coming up (the next 3 days after today with something on) and the train board, on dark
+// glass; also the glass pieces every screen shares (top bar, labels, cards)
 package io.github.adenkushnir.datebook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -85,6 +87,7 @@ import io.github.adenkushnir.datebook.weather.skyOf
 import io.github.adenkushnir.datebook.ui.DatebookIcons
 import io.github.adenkushnir.datebook.ui.GelButton
 import io.github.adenkushnir.datebook.ui.GlassIconButton
+import io.github.adenkushnir.datebook.ui.GlassTile
 import io.github.adenkushnir.datebook.ui.HERO_BRUSH
 import io.github.adenkushnir.datebook.ui.HERO_GLOSS
 import io.github.adenkushnir.datebook.ui.LocalInCard
@@ -139,9 +142,10 @@ fun HomeScreen(
     fencing: List<FencingTile>? = null,
     fencingEmpty: String = "",
     onOpenLink: (String) -> Unit = {},
+    mic: MicTile? = null,
 ) {
     Column(Modifier.fillMaxSize()) {  // see-through, so the scene behind shows
-        TopBar("Datebook", onSettings = onSettings)
+        TopBar("Datebook", onSettings = onSettings, mic = mic)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -464,10 +468,35 @@ fun ClashLine(clash: String) {
     }
 }
 
-// The clear bar across the top, below the status bar: the title floating over the scene with a soft shadow, an
-// optional back button and an optional Settings button, both glass tiles
+// John's "Hey John" mic on Home's top bar: whether it's muted, whether Nestor can be reached (else it's greyed and
+// taps do nothing), and what a tap does
+data class MicTile(val muted: Boolean, val live: Boolean, val onTap: () -> Unit)
+
+private val MIC_OFF_BRUSH = Brush.linearGradient(listOf(Color(0xFFE5484D), Color(0xFFB3242A)))
+
+// The mic tile: a glass tile with a blue mic while John listens, red with the mic struck through while muted
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
+private fun MicButton(mic: MicTile) {
+    val words = if (mic.muted) "John's mic is off. Tap to let him listen" else "John is listening. Tap to mute"
+    IconButton(onClick = mic.onTap, enabled = mic.live, modifier = Modifier.alpha(if (mic.live) 1f else 0.4f)) {
+        // Red while muted, plain glass while listening
+        if (mic.muted) {
+            val shape = RoundedCornerShape(32.dp * 0.28f)
+            Box(Modifier.size(32.dp).clip(shape).background(MIC_OFF_BRUSH).border(1.dp, Color(0x80FFFFFF), shape),
+                contentAlignment = Alignment.Center) {
+                Icon(DatebookIcons.MicOff, contentDescription = words, modifier = Modifier.size(20.dp),
+                    tint = Color.White)
+            }
+        } else {
+            GlassTile(DatebookIcons.Mic, words)
+        }
+    }
+}
+
+// The clear bar across the top, below the status bar: the title floating over the scene with a soft shadow, an
+// optional back button, John's mic and an optional Settings button, all glass tiles
+@Composable
+fun TopBar(title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null, mic: MicTile? = null) {
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -479,6 +508,11 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp,
             style = LocalTextStyle.current.copy(shadow = TEXT_SHADOW),
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+
+        // John's mic on Home, once Datebook is paired with Nestor
+        if (mic != null) {
+            MicButton(mic)
+        }
 
         // The Settings button on Home
         if (onSettings != null) {
