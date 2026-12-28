@@ -15,6 +15,7 @@ import io.github.adenkushnir.datebook.email.GMAIL_APP
 import io.github.adenkushnir.datebook.email.GmailSettings
 import io.github.adenkushnir.datebook.email.checkGmailNow
 import io.github.adenkushnir.datebook.nestor.NestorLink
+import io.github.adenkushnir.datebook.nestor.restoreAlarmVolume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +62,7 @@ class MessageListener : NotificationListenerService() {
     // Start the Nestor link while the listener runs (it finds Nestor on the home Wi-Fi by itself)
     override fun onListenerConnected() {
         super.onListenerConnected()
+        restoreAlarmVolume(applicationContext)  // in case Datebook was stopped while ringing
         NestorLink.start(applicationContext)
     }
 

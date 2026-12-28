@@ -29,11 +29,33 @@ android {
     }
     buildFeatures {
         compose = true
+        resValues = true
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
 }
+// Ringing the phone from anywhere needs your own Firebase project: its google-services.json (kept out of this public
+// repo) goes in this folder; without it the app builds the same and only rings on Nestor's Wi-Fi
+val firebaseFile = file("google-services.json")
+
+if (firebaseFile.exists()) {
+    val firebase = groovy.json.JsonSlurper().parse(firebaseFile) as Map<*, *>
+    val project = firebase["project_info"] as Map<*, *>
+    val client = (firebase["client"] as List<*>).map { it as Map<*, *> }.first {
+        val info = (it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>
+        info["package_name"] == "io.github.adenkushnir.datebook"
+    }
+    val key = ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String
+    android.defaultConfig {
+        // The names Firebase looks for when the app starts
+        resValue("string", "google_app_id", (client["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String)
+        resValue("string", "gcm_defaultSenderId", project["project_number"] as String)
+        resValue("string", "project_id", project["project_id"] as String)
+        resValue("string", "google_api_key", key)
+    }
+}
+
 // Samsung's Health Data SDK can't be shared in this public repo, so it's only used when its file is in app/libs;
 // without it a stand-in builds that says Samsung Health isn't available
 val samsungHealth = fileTree("libs") { include("samsung-health-data-api*.aar") }
@@ -59,6 +81,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.mlkit.entity.extraction)
     implementation(libs.play.services.auth)
+    implementation(libs.firebase.messaging)
     implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.glance.appwidget)
