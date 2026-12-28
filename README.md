@@ -123,6 +123,10 @@ finds it by itself (mDNS, `_nestor._tcp`) and, once paired, keeps it up to date:
 - **John's mic** (the mic tile beside Settings on Home): mutes "Hey John" at home until tapped again, and ends a
   conversation he's in. It turns red with the mic struck through while muted, follows a mute from the wall or Claude,
   and is greyed away from home, showing the last state.
+- **Find my phone:** "Hey John, where is my phone?" rings it for up to 2 minutes at full alarm volume, even on silent,
+  and vibrates; a volume button stops it. On Nestor's Wi-Fi it works by itself. To ring it anywhere with internet,
+  build Datebook with your own Firebase project's `google-services.json` in `android/app` (steps in
+  [Nestor's README](https://github.com/adenkushnir/nestor#finding-your-phone)).
 - **Away from home** Datebook sends nothing and keeps nothing to send later. The link runs alongside notification
   access, and can be switched off or unpaired in Settings → Nestor.
 
@@ -182,6 +186,8 @@ accounts added as testers, and signing in lapses about once a week (Datebook rem
   question goes to Claude with it.
 - With Nestor paired, your plans, lists, notes, reminders, the next 14 days of calendar events and this week's men's
   foil go to Nestor on your home Wi-Fi only, never over the internet.
+- With Firebase set up (for finding your phone), Google gives your phone a push address, which goes to Nestor. A ring
+  sent through Google carries only the word "ring" and a random number.
 - Other services only get what they need: place names (Google Maps), flight numbers and dates (AeroDataBox), station
   codes (NJ Transit), and your rough location for the weather ([Open-Meteo](https://open-meteo.com), no account)
   and weather alerts ([the US weather service](https://www.weather.gov/documentation/services-web-api), no account).

@@ -161,6 +161,7 @@ object NestorLink {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running: Job? = null
     private val refresh = MutableStateFlow(0)
+    private val pushChanges = MutableStateFlow(0)
 
     // Start looking for Nestor and, once found and paired, keep it up to date (does nothing when already running)
     @Synchronized
@@ -212,6 +213,11 @@ object NestorLink {
     // received)
     fun refreshSoon() {
         refresh.value += 1
+    }
+
+    // Tell Nestor where Google can reach this phone again (after Google gave it a new address)
+    fun pushChanged() {
+        pushChanges.value += 1
     }
 
     // Run one of Nestor's tools (like lights_status or set_lights) and return its result, or null when Datebook
@@ -343,8 +349,15 @@ object NestorLink {
         state.value = state.value.copy(problem = "")
         kotlinx.coroutines.coroutineScope {
             launch { sendSnapshots(context, address, token) }
+            launch { pushChanges.collect { sendPushAddress(context, address, token) } }
             collectActions(context, address, token)
         }
+    }
+
+    // Tell Nestor where Google can reach this phone, so John can ring it away from this Wi-Fi (when Firebase is set up)
+    private suspend fun sendPushAddress(context: Context, address: String, token: String) {
+        val push = withContext(Dispatchers.IO) { pushAddress(context) } ?: return
+        call(address, "PUT", "/datebook/push", token, MAPPER.writeValueAsString(mapOf("token" to push)))
     }
 
     // Send the snapshot whenever Datebook's data or the calendar changes (2 seconds after the last change), and every
@@ -635,7 +648,8 @@ private suspend fun addJourney(context: Context, text: String) {
 // assignment, package, reminder or to-do off, or bring it back; item is "bills:12", or a plain id from an older
 // Nestor), todo (add a to-do from {"title", "day"}), new_plan (read like something typed, with prompts for its
 // plans) or add_journey (John's journey, which you said to make a plan: saved straight to your calendar with its
-// travel mode), or refresh (the saved moods or the lights changed at home: the Moods list and Lights widget load again)
+// travel mode), refresh (the saved moods or the lights changed at home: the Moods list and Lights widget load again),
+// or ring (ring this phone so it can be found; item is the request's id)
 suspend fun perform(context: Context, action: String, itemText: String, text: String) {
     val graph = AppGraph.get(context)
     val item = itemText.substringAfter(":").toLongOrNull() ?: 0L
@@ -652,6 +666,7 @@ suspend fun perform(context: Context, action: String, itemText: String, text: St
         "new_plan" -> if (text.isNotBlank()) graph.pipeline.typed(text, announce = true)
         "add_journey" -> addJourney(context, text)
         "refresh" -> MoodEvents.changed(context, itemText)
+        "ring" -> askToRing(context, itemText)
         else -> Log.w(TAG, "nestor: unknown action $action")
     }
 }

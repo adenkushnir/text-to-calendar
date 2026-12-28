@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Finding and talking to Nestor on the home Wi-Fi (Android 17 asks for it as "Nearby devices") -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Ringing the phone when John is asked where it is: from the background, awake, with vibration -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The messaging apps Datebook watches, so it can open the one a loose plan came from (Android 11+ hides other
          apps unless they're named here) -->
     <queries>
@@ -167,6 +174,21 @@
         <receiver
             android:name=".prompts.IgnoreReceiver"
             android:exported="false" />
+        <!-- Rings the phone when John is asked where it is; asked by an alarm, over the Wi-Fi or through Google -->
+        <service
+            android:name=".nestor.RingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <receiver
+            android:name=".nestor.RingReceiver"
+            android:exported="false" />
+        <service
+            android:name=".nestor.PushReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <!-- Reads message notifications (conversations), and the shipping notifications of the shopping apps you
              switch on (alerting); every app that isn't switched on is ignored before anything is read -->
         <service

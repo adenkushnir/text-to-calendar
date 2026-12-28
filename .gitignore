@@ -32,6 +32,8 @@ android/captures/
 # Samsung's Health Data SDK: its license doesn't allow sharing it here, so each PC downloads it into app/libs
 android/app/libs/*.aar
 *.iml
+# Your own Firebase project's settings (for ringing the phone from anywhere)
+android/app/google-services.json
 # Android signing keys must never be committed
 *.jks
 *.keystore
