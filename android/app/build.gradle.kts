@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.adenkushnir.datebook"
         minSdk = 29
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.8.0"
+        versionCode = 11
+        versionName = "1.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -36,10 +36,11 @@ android {
     }
 }
 // Ringing the phone from anywhere needs your own Firebase project: its google-services.json (kept out of this public
-// repo) goes in this folder; without it the app builds the same and only rings on Nestor's Wi-Fi
+// repo) goes in this folder; without it the app builds the same and only rings on Nestor's Wi-Fi. The app on the
+// public release page is built with -PnoFirebase, so nobody's project goes out with it
 val firebaseFile = file("google-services.json")
 
-if (firebaseFile.exists()) {
+if (firebaseFile.exists() && !hasProperty("noFirebase")) {
     val firebase = groovy.json.JsonSlurper().parse(firebaseFile) as Map<*, *>
     val project = firebase["project_info"] as Map<*, *>
     val client = (firebase["client"] as List<*>).map { it as Map<*, *> }.first {
