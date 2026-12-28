@@ -85,6 +85,7 @@ private const val CONNECT_MILLIS = 5_000
 private const val READ_MILLIS = 20_000
 private const val POLL_READ_MILLIS = (WAIT_SECONDS + 20) * 1000
 private const val RETRY_MILLIS = 15_000L
+private const val LOST_AFTER = 2  // tries in a row with no answer before Nestor is looked for again
 private const val REFRESH_MILLIS = 10 * 60_000L  // the snapshot is sent again every 10 minutes, as times move on
 private const val DEBOUNCE_MILLIS = 2_000L
 private const val PROBE_MILLIS = 60_000L
@@ -435,17 +436,29 @@ object NestorLink {
     }
 
     // Wait for actions from the wall or Hey John (each wait lasts up to 50 seconds, which also tells Nestor the phone
-    // is home) and carry each out
+    // is home) and carry each out; when Nestor stops answering there (the computer or the phone changed Wi-Fi), look
+    // for it again
     private suspend fun collectActions(context: Context, address: String, token: String) {
+        var misses = 0
+
         // Keep waiting while the session lasts
         while (currentCoroutineContext().isActive) {
             val reply = call(address, "GET", "/datebook/actions?wait=$WAIT_SECONDS", token, null, POLL_READ_MILLIS)
 
             // Nothing back: wait a little before asking again (unpaired calls stop the session)
             if (reply == null) {
+                misses += 1
+
+                // Gone from this address: start the search over, which finds it at its new one
+                if (misses >= LOST_AFTER && !isNestorAt(address)) {
+                    Log.i(TAG, "nestor: no answer at $address, looking for it again")
+                    restart(context)
+                    return
+                }
                 delay(RETRY_MILLIS)
                 continue
             }
+            misses = 0
             val actions = runCatching { MAPPER.readTree(reply).path("actions") }.getOrNull() ?: continue
 
             // Carry out each action on the link's own scope, so a restarting session can't cut one off halfway
